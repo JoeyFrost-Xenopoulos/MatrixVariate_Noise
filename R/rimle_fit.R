@@ -75,7 +75,6 @@ rimle_fit_impl <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 		converged <- FALSE
 
 		for (iteration in seq_len(max_iter)) {
-			old_params <- params
 
 			params <- rimle_e_step(x_list, params, g, n, k)
 			params <- rimle_cm1_step(x_list, params, g, n, gamma)

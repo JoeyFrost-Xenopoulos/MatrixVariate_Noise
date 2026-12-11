@@ -83,8 +83,9 @@ rimle_random_init <- function(x_list, g, pi_max = 0.5, gamma = 1000) {
 	r <- nrow(x_list[[1]])
 	p <- ncol(x_list[[1]])
 
-	noise_size <- sample(seq_len(min(n - g, floor(n * pi_max))), 1)
-	noise_idx <- sample(seq_len(n), noise_size)
+	noise_max <- min(n - g, floor(n * pi_max))
+	noise_size <- if (noise_max > 0) sample(seq_len(noise_max), 1) else 0
+	noise_idx <- if (noise_size > 0) sample(seq_len(n), noise_size) else integer(0)
 	regular_idx <- setdiff(seq_len(n), noise_idx)
 
 	cluster_assignments <- sample(seq_len(g), n, replace = TRUE)
@@ -142,16 +143,15 @@ rimle_random_init <- function(x_list, g, pi_max = 0.5, gamma = 1000) {
 			col_cov_new <- col_cov_new / (r * length(component_data))
 			col_cov_new <- make_spd(col_cov_new)
 
-			row_scale <- sum(diag(row_cov_new)) / r
-
-			row_cov_new <- row_cov_new / row_scale
-			col_cov_new <- col_cov_new * row_scale
-			row_cov_new <- make_spd(row_cov_new)
-			col_cov_new <- make_spd(col_cov_new)
-
 			row_cov <- row_cov_new
 			col_cov <- col_cov_new
 		}
+
+		# Apply trace constraint tr(U) = r at the end
+		row_scale <- r / sum(diag(row_cov))
+		row_cov <- row_cov * row_scale
+		col_cov <- col_cov / row_scale
+		# Positive scaling preserves SPD, no make_spd needed
 
 		row_covariances[[component]] <- row_cov
 		col_covariances[[component]] <- col_cov
@@ -159,7 +159,8 @@ rimle_random_init <- function(x_list, g, pi_max = 0.5, gamma = 1000) {
 
 	pi0 <- noise_size / n
 	if (pi0 > pi_max) pi0 <- pi_max
-	if (pi0 < 0.01) pi0 <- 0.01
+	# Allow pi0 to be very small (no hard floor); clamp only to [0, pi_max]
+	pi0 <- max(0, min(pi0, pi_max))
 	remaining <- 1 - pi0
 	if (sum(mixing_proportions) > 0) {
 		mixing_proportions <- mixing_proportions / sum(mixing_proportions) * remaining
@@ -258,7 +259,7 @@ rimle_hennig_coretto_init <- function(x_list, g, pi_max = 0.5, q = 3, gamma = 10
 	noise_idx <- which(knn_dists > noise_threshold)
 	regular_idx <- which(knn_dists <= noise_threshold)
 
-	pi0_init <- max(0.01, length(noise_idx) / n)
+	pi0_init <- max(0, length(noise_idx) / n)
 	pi0_init <- min(pi0_init, pi_max)
 
 	if (length(regular_idx) < g) {
@@ -343,14 +344,15 @@ rimle_hennig_coretto_init <- function(x_list, g, pi_max = 0.5, q = 3, gamma = 10
 			col_cov_new <- col_cov_new / (r * length(component_data))
 			col_cov_new <- make_spd(col_cov_new)
 
-			row_scale <- sum(diag(row_cov_new)) / r
-
-			row_cov_new <- make_spd(row_cov_new / row_scale)
-			col_cov_new <- make_spd(col_cov_new * row_scale)
-
 			row_cov <- row_cov_new
 			col_cov <- col_cov_new
 		}
+
+		# Apply trace constraint tr(U) = r at the end
+		row_scale <- r / sum(diag(row_cov))
+		row_cov <- row_cov * row_scale
+		col_cov <- col_cov / row_scale
+		# Positive scaling preserves SPD, no make_spd needed
 
 		row_covariances[[component]] <- row_cov
 		col_covariances[[component]] <- col_cov
@@ -503,20 +505,21 @@ rimle_kmeans_init <- function(x_list, g, pi_max = 0.5, nstart = 10,
       col_cov_new <- col_cov_new / (r * length(component_data))
       col_cov_new <- make_spd(col_cov_new)
 
-      row_scale <- sum(diag(row_cov_new)) / r
-
-      row_cov_new <- make_spd(row_cov_new / row_scale)
-      col_cov_new <- make_spd(col_cov_new * row_scale)
-
       row_cov <- row_cov_new
       col_cov <- col_cov_new
     }
+
+    # Apply trace constraint tr(U) = r at the end
+    row_scale <- r / sum(diag(row_cov))
+    row_cov <- row_cov * row_scale
+    col_cov <- col_cov / row_scale
+    # Positive scaling preserves SPD, no make_spd needed
 
     row_covariances[[component]] <- row_cov
     col_covariances[[component]] <- col_cov
   }
 
-  pi0_init <- min(max(0.01, pi_max * 0.1), pi_max)
+  pi0_init <- min(max(0, pi_max * 0.1), pi_max)
   remaining <- 1 - pi0_init
   if (sum(mixing_proportions) > 0) {
     mixing_proportions <- mixing_proportions / sum(mixing_proportions) * remaining

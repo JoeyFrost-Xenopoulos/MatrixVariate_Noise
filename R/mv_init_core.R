@@ -447,65 +447,21 @@ mv_task_seed <- function(base_seed, idx) {
 #' Null-Coalescing Helper
 #'
 #' @noRd
-`%||%` <- function(a, b) {
-	if (is.null(a)) b else a
-}
-
-#' Set Up Worker Environment
-#'
-#' Sources the package R files into a private environment and attaches it
-#' so that mv_* functions are visible inside parallel workers.
-#'
-#' @noRd
 mv_parallel_worker_setup <- function() {
 	if (exists("mv_future_lapply", mode = "function")) {
 		return(invisible(NULL))
 	}
 
-	root <- getwd()
-	while (!file.exists(file.path(root, "DESCRIPTION")) && dirname(root) != root) {
-		root <- dirname(root)
+	# Ensure mclust namespace is available (for hcEEE, hclass, etc.)
+	if (!requireNamespace("mclust", quietly = TRUE)) {
+		stop("Package 'mclust' is required for parallel initialization but not available.")
 	}
+	# Load namespace to ensure functions are accessible
+	loadNamespace("mclust")
 
-	r_dir <- file.path(root, "R")
-	if (!dir.exists(r_dir)) {
-		return(invisible(NULL))
-	}
-
-	source_files <- c(
-		"rimle_utils.R",
-		"core_spd.R",
-		"mv_core.R",
-		"mv_init_core.R",
-		"rimle_init.R",
-		"rimle_fit.R",
-		"rimle_ecm.R",
-		"rimle_ks.R"
-	)
-
-	private_env <- new.env(parent = baseenv())
-
-	required_packages <- c("mclust")
-	for (pkg in required_packages) {
-		have_pkg <- requireNamespace(pkg, quietly = TRUE)
-		message(sprintf("[worker_setup] requireNamespace(%s) = %s", pkg, have_pkg))
-		if (have_pkg) {
-			loadNamespace(pkg)
-			ns_ok <- "package:mclust" %in% search()
-			ns_exports_ok <- "hcVVV" %in% getNamespaceExports(pkg)
-			message(sprintf("[worker_setup] %s loaded on search path = %s", pkg, ns_ok))
-			message(sprintf("[worker_setup] %s exports hcVVV = %s", pkg, ns_exports_ok))
-		}
-	}
-
-	for (f in source_files) {
-		fp <- file.path(r_dir, f)
-		if (file.exists(fp)) {
-			sys.source(fp, envir = private_env)
-		}
-	}
-
-	do.call(attach, list(what = private_env, name = "rimlemv_worker_env",
-			     pos = 2L, warn.conflicts = FALSE))
 	invisible(NULL)
+}
+
+`%||%` <- function(a, b) {
+	if (is.null(a)) b else a
 }

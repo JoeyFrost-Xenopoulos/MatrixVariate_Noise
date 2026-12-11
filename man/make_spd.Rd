@@ -4,7 +4,7 @@
 \alias{make_spd}
 \title{Enforce Positive Definiteness on a Matrix}
 \usage{
-make_spd(mat, jitter = 1e-08, max_tries = 8)
+make_spd(mat, jitter = 1e-08, max_tries = 8, warn = FALSE)
 }
 \arguments{
 \item{mat}{A numeric matrix to be made positive definite}

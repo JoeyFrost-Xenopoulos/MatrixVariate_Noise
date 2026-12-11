@@ -135,13 +135,15 @@ rimle_cm1_update_v <- function(x_list, params, g, n, gamma_V) {
 	eig_full_list <- lapply(V_list, function(V) eigen(V, symmetric = TRUE))
 	m_star <- rimle_compute_m_star(eig_values_list, Zg, gamma_V)
 
+	post_shrinkage_eigs <- vector("list", g)
 	for (comp in seq_len(g)) {
 		sh <- rimle_shrinkage(eig_full_list[[comp]]$values, m_star, gamma_V)
+		post_shrinkage_eigs[[comp]] <- sh
 		V_list[[comp]] <- eig_full_list[[comp]]$vectors %*% diag(sh) %*%
 			t(eig_full_list[[comp]]$vectors)
 	}
 
-	list(mat = V_list, eigs = eig_values_list)
+	list(mat = V_list, eigs = post_shrinkage_eigs)
 }
 
 #' Update U Holding V Fixed (CM1 Inner Step)
@@ -180,13 +182,15 @@ rimle_cm1_update_u <- function(x_list, params, g, n, gamma_U) {
 	eig_full_list <- lapply(U_list, function(U) eigen(U, symmetric = TRUE))
 	m_star <- rimle_compute_m_star(eig_values_list, Zg, gamma_U)
 
+	post_shrinkage_eigs <- vector("list", g)
 	for (comp in seq_len(g)) {
 		sh <- rimle_shrinkage(eig_full_list[[comp]]$values, m_star, gamma_U)
+		post_shrinkage_eigs[[comp]] <- sh
 		U_list[[comp]] <- eig_full_list[[comp]]$vectors %*% diag(sh) %*%
 			t(eig_full_list[[comp]]$vectors)
 	}
 
-	list(mat = U_list, eigs = eig_values_list)
+	list(mat = U_list, eigs = post_shrinkage_eigs)
 }
 
 #' CM1 Step: Full Covariance Update with Flip-Flop
@@ -213,8 +217,8 @@ rimle_cm1_step <- function(x_list, params, g, n, gamma,
 		if (Zg <= 1e-6) {
 			random_idx <- sample.int(n, size = 1)
 			params$M[[comp]] <- x_list[[random_idx]]
-			params$U[[comp]] <- make_spd(matrix(1, r, r))
-			params$V[[comp]] <- make_spd(matrix(1, p, p))
+			params$U[[comp]] <- make_spd(diag(r))
+			params$V[[comp]] <- make_spd(diag(p))
 			next
 		}
 		M_new <- matrix(0, r, ncol(x_list[[1]]))

@@ -88,7 +88,7 @@ mv_mahalanobis <- function(x, mean_matrix, row_cov, col_cov) {
 	if (!is.matrix(row_cov) || nrow(row_cov) != ncol(row_cov) || nrow(row_cov) != nrow(x)) {
 		stop("'row_cov' must be a square matrix with dimension matching nrow(x).")
 	}
-	if (!is.matrix(col_cov) || nrow(col_cov) != ncol(col_cov) || nrow(col_cov) != ncol(x)) {
+	if (!is.matrix(col_cov) || nrow(col_cov) != ncol(col_cov) || ncol(col_cov) != ncol(x)) {
 		stop("'col_cov' must be a square matrix with dimension matching ncol(x).")
 	}
 	row_cov <- make_spd(row_cov)
@@ -133,7 +133,7 @@ mv_log_density <- function(x, mean_matrix, row_cov, col_cov) {
 	if (!is.matrix(row_cov) || nrow(row_cov) != ncol(row_cov) || nrow(row_cov) != nrow(x)) {
 		stop("'row_cov' must be a square matrix with dimension matching nrow(x).")
 	}
-	if (!is.matrix(col_cov) || nrow(col_cov) != ncol(col_cov) || nrow(col_cov) != ncol(x)) {
+	if (!is.matrix(col_cov) || nrow(col_cov) != ncol(col_cov) || ncol(col_cov) != ncol(x)) {
 		stop("'col_cov' must be a square matrix with dimension matching ncol(x).")
 	}
 	row_cov <- make_spd(row_cov)

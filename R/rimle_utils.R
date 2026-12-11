@@ -4,28 +4,7 @@
 #' @return A validated list of same-sized matrices.
 #' @noRd
 rimle_validate_x_list <- function(x_list) {
-	if (!is.list(x_list) || length(x_list) == 0) {
-		stop("x_list must be a non-empty list of matrices.")
-	}
-	if (!is.matrix(x_list[[1]])) {
-		stop("First element of x_list is not a matrix.")
-	}
-	r <- nrow(x_list[[1]])
-	p <- ncol(x_list[[1]])
-	if (r == 0 || p == 0) {
-		stop("Matrices must have at least one row and one column.")
-	}
-	for (idx in seq_along(x_list)) {
-		x <- x_list[[idx]]
-		if (!is.matrix(x)) {
-			stop(sprintf("Element %d of x_list is not a matrix.", idx))
-		}
-		if (nrow(x) != r || ncol(x) != p) {
-			stop(sprintf("Element %d has dimensions %d x %d, expected %d x %d.",
-				     idx, nrow(x), ncol(x), r, p))
-		}
-	}
-	x_list
+	mv_validate_x_list(x_list)
 }
 
 #' Stable Log-Sum-Exp
@@ -34,15 +13,7 @@ rimle_validate_x_list <- function(x_list) {
 #' @return Numeric scalar.
 #' @noRd
 rimle_log_sum_exp <- function(values) {
-	if (!is.numeric(values)) {
-		stop("'values' must be a numeric vector.")
-	}
-	finite_values <- values[is.finite(values)]
-	if (length(finite_values) == 0) {
-		return(-Inf)
-	}
-	max_value <- max(finite_values)
-	max_value + log(sum(exp(finite_values - max_value)))
+	mv_log_sum_exp(values)
 }
 
 #' Matrix-Variate Normal Log-Density
@@ -58,33 +29,7 @@ rimle_log_sum_exp <- function(values) {
 #' @return Numeric scalar log-density.
 #' @noRd
 rimle_mv_log_density <- function(x, M, U, V) {
-	if (!is.matrix(x) || !is.numeric(x)) stop("'x' must be a numeric matrix.")
-	if (!is.matrix(M) || !is.numeric(M)) stop("'M' must be a numeric matrix.")
-	if (!identical(dim(x), dim(M))) stop("'x' and 'M' must have the same dimensions.")
-	if (!is.matrix(U) || nrow(U) != ncol(U) || nrow(U) != nrow(x)) {
-		stop("'U' must be square with dimension matching nrow(x).")
-	}
-	if (!is.matrix(V) || nrow(V) != ncol(V) || ncol(V) != ncol(x)) {
-		stop("'V' must be square with dimension matching ncol(x).")
-	}
-
-	U <- make_spd(U)
-	V <- make_spd(V)
-	U_chol <- chol(U)
-	V_chol <- chol(V)
-
-	U_logdet <- 2 * sum(log(diag(U_chol)))
-	V_logdet <- 2 * sum(log(diag(V_chol)))
-
-	centered <- x - M
-	U_inv_centered <- backsolve(U_chol, forwardsolve(t(U_chol), centered))
-	V_inv <- chol2inv(V_chol)
-	trace_form <- sum(U_inv_centered * (centered %*% V_inv))
-
-	r <- nrow(x)
-	p <- ncol(x)
-
-	-0.5 * (r * p * log(2 * pi) + p * U_logdet + r * V_logdet + trace_form)
+	mv_log_density(x, M, U, V)
 }
 
 #' Matrix-Variate Normal Density
@@ -109,7 +54,10 @@ rimle_mv_density <- function(x, M, U, V) {
 #' @return Shrunk eigenvalue.
 #' @noRd
 rimle_shrinkage <- function(a, m, gamma) {
-	pmax(pmin(pmax(m, a), gamma * m), 1e-10)
+	lower <- pmax(1e-10, m)
+	upper <- gamma * m
+	if (upper < lower) upper <- lower
+	pmin(pmax(lower, a), upper)
 }
 
 #' Compute m_* for CM1 Eigenratio Constraint
@@ -211,24 +159,7 @@ rimle_compute_omega_star <- function(x_list, params, g, n, k, Z0, pi_max) {
 #' @return Numeric scalar: squared Mahalanobis distance.
 #' @noRd
 rimle_mv_mahalanobis <- function(x, mean_matrix, row_cov, col_cov) {
-  if (!is.matrix(x) || !is.numeric(x)) stop("'x' must be a numeric matrix.")
-  if (!is.matrix(mean_matrix) || !is.numeric(mean_matrix)) stop("'mean_matrix' must be a numeric matrix.")
-  if (!identical(dim(x), dim(mean_matrix))) stop("'x' and 'mean_matrix' must have the same dimensions.")
-  if (!is.matrix(row_cov) || nrow(row_cov) != ncol(row_cov) || nrow(row_cov) != nrow(x)) {
-    stop("'row_cov' must be square with dimension matching nrow(x).")
-  }
-  if (!is.matrix(col_cov) || nrow(col_cov) != ncol(col_cov) || ncol(col_cov) != ncol(x)) {
-    stop("'col_cov' must be square with dimension matching ncol(x).")
-  }
-
-  row_cov <- make_spd(row_cov)
-  col_cov <- make_spd(col_cov)
-  row_chol <- chol(row_cov)
-  col_chol <- chol(col_cov)
-  centered <- x - mean_matrix
-  row_inv_centered <- backsolve(row_chol, forwardsolve(t(row_chol), centered))
-  col_inv <- chol2inv(col_chol)
-  sum(row_inv_centered * (centered %*% col_inv))
+	mv_mahalanobis(x, mean_matrix, row_cov, col_cov)
 }
 
 #' Compute Q1 for Convergence Check

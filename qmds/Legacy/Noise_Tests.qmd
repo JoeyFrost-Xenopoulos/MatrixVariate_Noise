@@ -26,11 +26,11 @@ x_list <- c(x_list, contam)
 ### HC-noise
 
 ```{r}
-library(Ampharos)
+library(RIMLEMV)
 
-fit_hc <- Ampharos::mv_noise_fit(x_list, g = 2, noise_type = "hc",
+fit_hc <- rimle_fit(x_list, g = 2,
                                              nstart = 10,
-                                             init = "kmeans",
+                                             init = "hennig-coretto",
                                              estimate_k = TRUE,
                                              verbose = TRUE,
                                              use_parallel = TRUE)

@@ -17,7 +17,7 @@
 #' 3. Returns the first successful candidate or errors if max_tries exceeded
 #'
 #' @export
-make_spd <- function(mat, jitter = 1e-8, max_tries = 8) {
+make_spd <- function(mat, jitter = 1e-8, max_tries = 8, warn = FALSE) {
 	if (!is.matrix(mat) || !is.numeric(mat)) {
 		stop("'mat' must be a numeric matrix.")
 	}
@@ -32,7 +32,12 @@ make_spd <- function(mat, jitter = 1e-8, max_tries = 8) {
 			chol(candidate)
 			TRUE
 		}, error = function(e) FALSE)
-		if (ok) return(candidate)
+		if (ok) {
+			if (warn && k > 0) {
+				warning(sprintf("make_spd: added jitter %.2e (try %d/%d) to make matrix SPD", j, k, max_tries), call. = FALSE)
+			}
+			return(candidate)
+		}
 	}
 	stop("Could not make covariance matrix positive definite.")
 }
