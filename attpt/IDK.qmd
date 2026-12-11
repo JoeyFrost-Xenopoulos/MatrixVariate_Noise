@@ -1,0 +1,107 @@
+---
+title: "RIMLE_MATRIX"
+author: "Joey Frost-Xenopoulos"
+pdf-engine: pdflatex
+cache: true
+format: 
+  pdf:
+    margin-left: 1in
+    margin-right: 1in
+    margin-top: 1in
+    margin-bottom: 1in
+editor: source
+header-includes:
+  - '\usepackage{fancyhdr}'
+  - '\pagestyle{fancy}'
+  - '\fancyhf{}'
+  - '\fancyhead[L]{\thepage\ \quad Joey Frost-Xenopoulos}'
+  - '\renewcommand{\headrulewidth}{0pt}'
+  - '\fancypagestyle{plain}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}}'
+  - '\usepackage[font=footnotesize,labelfont=bf]{caption}'
+---
+
+# Robust Improper Maximum Likelihood Estimation (RIMLE)
+
+The basic idea of robust improper maximum likelihood estimation (RIMLE) is to fit an improper density to the data consisting of a Gaussian mixture density together with a pseudo mixture component defined by a small constant density. This additional component is intended to capture outliers and observations in low-density regions that cannot be adequately assigned to any of the Gaussian mixture components.
+
+Ordinary mixture models and RIMLE both allow a smooth transition between different clusters and, in the case of RIMLE, between clustered observations and noise. This can improve parameter estimation in the presence of overlap between mixture components and reduce the influence of observations that are poorly explained by the Gaussian mixture.
+
+RIMLE is based on the noise component idea for robustifying maximum likelihood estimation in Gaussian mixture models. In the classical noise-component approach, the noise is represented using a uniform distribution over a bounded region. The uniform distribution is not necessarily intended as a substantive model for the mechanism generating the noise. Rather, it provides a technical device for accounting for observations occurring in low-density regions of the sample space. RIMLE takes this idea further by using an improper uniform density: instead of specifying a bounded region over which the noise is uniformly distributed, the noise density is assigned a fixed value $k>0$ over the entire sample space. Consequently, the density assigned to an extreme observation does not decrease further simply because the observation moves farther away from the main bulk of the data.
+
+## Multivariate RIMLE
+
+Assume an observed sample $x_1,x_2,\dots,x_n,$ where each $x_i$ is the realization of a random variable $x_i\in\mathbb{R}^p, \qquad p>1$, and $x_1,\dots,x_n \ \text{are i.i.d.}$. The goal is to cluster the observations into $G$ distinct groups while simultaneously allowing some observations to be classified as noise.
+
+For a fixed value $k>0$, RIMLE defines the improper pseudo-density
+$$
+f_k(x;\theta) = \pi_0 k + \sum_{g=1}^G \pi_g \phi(x;\mu_g,\Sigma_g),
+$$
+
+where $\phi(x;\mu_g,\Sigma_g)$ is the multivariate Gaussian density with mean vector $\mu_g$ and covariance matrix $\Sigma_g$. The mixture proportions satisfy
+$$
+\begin{aligned}
+&\pi_g\geq0, \qquad g=0,1,\dots,G, \\
+&\pi_0+\sum_{g=1}^G\pi_g=1.
+\end{aligned}
+$$
+
+The parameter vector $\theta$ contains the Gaussian component parameters together with all mixture proportions:
+$$
+\theta =\left\{\pi_0,\pi_1,\dots,\pi_G,\mu_1,\dots,\mu_G,\Sigma_1,\dots,\Sigma_G\right\}.
+$$
+
+The constant $k$ is not a model parameter to be estimated. Instead, it is fixed in advance and acts as a tuning parameter controlling the density level below which observations are increasingly likely to be interpreted as noise.
+
+Although $f_k$ resembles an ordinary mixture density, it is not a proper probability density. In particular, if $k>0$ is constant over $\mathbb{R}^p$, then
+$$
+\int_{\mathbb{R}^p}k\,dx = \infty.
+$$
+Consequently,
+$$
+\int_{\mathbb{R}^p}f_k(x;\theta)\,dx =\infty,
+$$
+and $f_k$ cannot be interpreted as an ordinary probability density. It is therefore more appropriate to refer to $f_k$ as an improper pseudo-density and to the resulting objective as a pseudo-likelihood.
+
+The purpose of this construction is not to provide a probability model for the distribution of noise. Instead, it allows the Gaussian mixture to explain the observations that have sufficiently high density under one of the Gaussian components while providing an alternative explanation for observations lying in regions where all Gaussian components have very low density.
+
+The sample pseudo-log-likelihood is defined as
+$$
+l_n(\theta)=\frac{1}{n}\sum_{i=1}^n\log f_k(x_i;\theta).
+$$
+
+The RIMLE estimator is then defined by
+$$
+\theta_n(k) = \underset{\theta\in\Theta_n}{\operatorname{arg\,max}} \; l_n(\theta),
+$$
+where $\Theta_n$ is a constrained parameter space designed to prevent degeneracy and to restrict the proportion of observations that can be represented as noise.
+
+## Pseudo-posterior probabilities
+
+Given an observation $x_i$, the pseudo-posterior probability of membership in the noise component is
+$$
+z_{i0}(\theta) = \frac{\pi_0 k} {f_k(x_i;\theta)},
+$$
+while the pseudo-posterior probability of membership in Gaussian component $g$ is
+$$
+z_{ig}(\theta)=\frac{\pi_g\phi(x_i;\mu_g,\Sigma_g)}{f_k(x_i;\theta)},\qquad g=1,\dots,G.
+$$
+
+These quantities satisfy
+$$
+\sum_{g=0}^Gz_{ig}(\theta)=1.
+$$
+
+They are nevertheless referred to as pseudo-posterior probabilities because the underlying pseudo-density is improper and therefore does not define a conventional probability model.
+
+The assignment of an observation is made according to the component having the largest pseudo-posterior probability:
+$$
+G(x_i;\theta) = \underset{g\in\{0,1,\dots,G\}}{\operatorname{arg\,max}} \; z_{ig}(\theta).
+$$
+
+Here, $g=0$ denotes the improper noise component, while $g=1,\dots,G$ denote the Gaussian clusters.
+
+The role of the noise component can be understood by considering the Gaussian contribution $\pi_g\phi(x_i;\mu_g,\Sigma_g)$. As an observation moves into a region of increasingly low Gaussian density, this contribution approaches zero. The noise contribution, however, remains proportional to the fixed quantity $\pi_0 k$.
+
+Thus, observations that are poorly explained by all Gaussian components can be assigned to the noise component without requiring an explicit outlier-detection procedure prior to fitting the mixture.
+
+This provides a smooth transition between cluster membership and noise membership. An observation can have a high pseudo-posterior probability for a Gaussian component, a high pseudo-posterior probability for the noise component, or an intermediate degree of support for several components.

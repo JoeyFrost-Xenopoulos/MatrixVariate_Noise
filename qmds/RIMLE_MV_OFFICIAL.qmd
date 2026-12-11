@@ -1,0 +1,645 @@
+---
+pdf-engine: xelatex
+editor: source
+cache: false
+format: 
+  pdf:
+    margin-left: 1in
+    margin-right: 1in
+    margin-top: 1in
+    margin-bottom: 1in
+mainfont: "Times New Roman"
+fontsize: 12pt
+csl: apa-7th-edition.csl
+bibliography: ref.bib
+number-sections: false
+header-includes:
+  - '\usepackage{fancyhdr}'
+  - '\pagestyle{fancy}'
+  - '\fancyhf{}'
+  - '\fancyhead[R]{\thepage}'
+  - '\renewcommand{\headrulewidth}{0pt}'
+  - '\usepackage{fontspec}'
+  - '\usepackage{titlesec}'
+  - '\titleformat{\section}{\normalfont\bfseries\centering\fontsize{12}{14}\selectfont}{\thesection}{1em}{}'
+  - '\titleformat{\subsection}{\normalfont\bfseries\fontsize{12}{14}\selectfont}{\thesubsection}{1em}{}'
+  - '\titleformat{\subsubsection}{\normalfont\bfseries\itshape\fontsize{12}{14}\selectfont}{\thesubsubsection}{1em}{}'
+---
+
+
+\begin{titlepage}
+\thispagestyle{fancy}
+
+\vspace*{1.5in}
+
+\begin{center}
+
+\textbf{\large Matrix Variate Clustering With Noise}
+
+\vspace{0.5in}
+
+Joey Frost-Xenopoulos
+
+\vspace{0.25in}
+
+Department of Mathematics and Statistics
+
+\vspace{0.25in}
+
+Trent University
+
+\vspace{0.25in}
+
+Kat Clark
+
+\vspace{0.25in}
+
+December 10, 2026
+
+\end{center}
+
+\end{titlepage}
+
+\setcounter{page}{2}
+
+\newpage \tableofcontents \newpage
+
+# Abstract
+
+# Robust Improper Maximum Likelihood Estimation (RIMLE)
+
+The basic idea of robust improper maximum likelihood estimation (RIMLE) is to fit an improper density to the data consisting of a Gaussian mixture density together with a pseudo mixture component defined by a small constant density [@coretto2017consistency; @hennig2008noise; @banfield1993model]. This additional component is intended to capture outliers and observations in low-density regions that cannot be adequately assigned to any of the Gaussian mixture components.
+
+Ordinary mixture models and RIMLE both allow a smooth transition between different clusters and, in the case of RIMLE, between clustered observations and noise [@coretto2017consistency]. This can improve parameter estimation in the presence of overlap between mixture components and reduce the influence of observations that are poorly explained by the Gaussian mixture.
+
+RIMLE is based on the noise component idea for robustifying maximum likelihood estimation in Gaussian mixture models. In the classical noise-component approach, the noise is represented using a uniform distribution over a bounded region [@hennig2008noise]. The uniform distribution is not necessarily intended as a substantive model for the mechanism generating the noise. Rather, it provides a technical device for accounting for observations occurring in low-density regions of the sample space. RIMLE takes this idea further by using an improper uniform density: instead of specifying a bounded region over which the noise is uniformly distributed, the noise density is assigned a fixed value $k>0$ over the entire sample space [@coretto2017consistency; @hennig2008noise]. Consequently, the density assigned to an extreme observation does not decrease further simply because the observation moves farther away from the main bulk of the data. 
+
+## Multivariate RIMLE
+
+Assume an observed sample $x_1,x_2,\dots,x_n,$ where each $x_i$ is the realization of a random variable $x_i\in\mathbb{R}^p, \qquad p>1$, and $x_1,\dots,x_n \ \text{are i.i.d.}$. The goal is to cluster the observations into $G$ distinct groups while simultaneously allowing some observations to be classified as noise.
+
+For a fixed value $k>0$, RIMLE defines the improper pseudo-density
+$$
+f_k(x;\theta) = \pi_0 k + \sum_{g=1}^G \pi_g \phi(x;\mu_g,\Sigma_g),
+$$
+
+where $\phi(x;\mu_g,\Sigma_g)$ is the multivariate Gaussian density with mean vector $\mu_g$ and covariance matrix $\Sigma_g$ [@hennig2008noise]. The mixture proportions satisfy
+$$
+\begin{aligned}
+&\pi_g>0, \qquad g=0,1,\dots,G, \\
+&\pi_0+\sum_{g=1}^G\pi_g=1.
+\end{aligned}
+$$
+
+The parameter vector $\theta$ contains the Gaussian component parameters together with all mixture proportions:
+$$
+\theta =\left\{\pi_0,\pi_1,\dots,\pi_G,\mu_1,\dots,\mu_G,\Sigma_1,\dots,\Sigma_G\right\}.
+$$
+
+The constant $k$ is not a model parameter to be estimated. Instead, it is fixed in advance and acts as a tuning parameter controlling the density level below which observations are increasingly likely to be interpreted as noise [@hennig2008noise].
+
+Although $f_k$ resembles an ordinary mixture density, it is not a proper probability density. In particular, if $k>0$ is constant over $\mathbb{R}^p$, then
+$$
+\int_{\mathbb{R}^p}k\,dx = \infty.
+$$
+Consequently,
+$$
+\int_{\mathbb{R}^p}f_k(x;\theta)\,dx =\infty,
+$$
+and $f_k$ cannot be interpreted as an ordinary probability density. It is therefore more appropriate to refer to $f_k$ as an improper pseudo-density and to the resulting objective as a pseudo-likelihood.
+
+The purpose of this construction is not to provide a probability model for the distribution of noise. Instead, it allows the Gaussian mixture to explain the observations that have sufficiently high density under one of the Gaussian components while providing an alternative explanation for observations lying in regions where all Gaussian components have very low density.
+
+The sample pseudo-log-likelihood is defined as [@coretto2017consistency]
+$$
+l_n(\theta)=\frac{1}{n}\sum_{i=1}^n\log f_k(x_i;\theta).
+$$
+
+The RIMLE estimator is then defined by
+$$
+\theta_n(k) = \underset{\theta\in\Theta_n}{\operatorname{arg\,max}} \; l_n(\theta),
+$$
+where $\Theta_n$ is a constrained parameter space designed to prevent degeneracy and to restrict the proportion of observations that can be represented as noise [@coretto2017consistency].
+
+## Pseudo-posterior probabilities
+
+Given an observation $x_i$, the pseudo-posterior probability of membership in the noise component is
+$$
+z_{i0}(\theta) = \frac{\pi_0 k} {f_k(x_i;\theta)},
+$$
+while the pseudo-posterior probability of membership in Gaussian component $g$ is
+$$
+z_{ig}(\theta)=\frac{\pi_g\phi(x_i;\mu_g,\Sigma_g)}{f_k(x_i;\theta)},\qquad g=1,\dots,G.
+$$
+
+These quantities satisfy
+$$
+\sum_{g=0}^Gz_{ig}(\theta)=1.
+$$
+
+They are nevertheless referred to as pseudo-posterior probabilities because the underlying pseudo-density is improper and therefore does not define a conventional probability model.
+
+The assignment of an observation is made according to the component having the largest pseudo-posterior probability:
+$$
+G(x_i;\theta) = \underset{g\in\{0,1,\dots,G\}}{\operatorname{arg\,max}} \; z_{ig}(\theta).
+$$
+
+Here, $g=0$ denotes the improper noise component, while $g=1,\dots,G$ denote the Gaussian clusters.
+
+The role of the noise component can be understood by considering the Gaussian contribution $\pi_g\phi(x_i;\mu_g,\Sigma_g)$. As an observation moves into a region of increasingly low Gaussian density, this contribution approaches zero. The noise contribution, however, remains proportional to the fixed quantity $\pi_0 k$. Thus, observations that are poorly explained by all Gaussian components can be assigned to the noise component without requiring an explicit outlier-detection procedure prior to fitting the mixture.
+
+This provides a smooth transition between cluster membership and noise membership. An observation can have a high pseudo-posterior probability for a Gaussian component, a high pseudo-posterior probability for the noise component, or an intermediate degree of support for several components.
+
+## Constrained parameter space
+
+Gaussian mixture likelihoods are susceptible to degeneracy. In particular, a covariance matrix can collapse around one or a small number of observations, causing the Gaussian density to become arbitrarily large. Without appropriate restrictions, the likelihood may therefore fail to possess a meaningful finite maximum. As $\Sigma \rightarrow 0, \quad f_k(x_i; \theta) \rightarrow \infty$.
+
+RIMLE addresses this issue through a constrained parameter space $\Theta_n$ [@coretto2017consistency]. Two restrictions are particularly important: an eigenratio constraint on the covariance matrices and a constraint on the amount of probability assigned to the noise component.
+
+## Eigenratio constraint
+
+The first restriction controls the relative sizes of the eigenvalues of the Gaussian covariance matrices. Define
+$$
+\begin{aligned}
+\lambda_{\max}(\theta) = \max_{g=1,\dots,G} \lambda_{\max}(\Sigma_g) \\
+\lambda_{\min}(\theta) = \min_{g=1,\dots,G} \lambda_{\min}(\Sigma_g).
+\end{aligned}
+$$
+
+The eigenratio constraint is
+$$
+\frac{\lambda_{\max}(\theta)}{ \lambda_{\min}(\theta)}\leq\gamma, \qquad \gamma\geq1.
+$$
+
+Equivalently,
+$$
+\frac{\displaystyle\max_{g=1,\dots,G}\lambda_{\max}(\Sigma_g)}{\displaystyle\min_{g=1,\dots,G}\lambda_{\min}(\Sigma_g)} \leq \gamma.
+$$
+
+This constraint prevents the covariance matrices from becoming arbitrarily ill-conditioned. It therefore acts as a regularization mechanism and helps prevent the Gaussian components from degenerating around individual observations. The parameter $\gamma$ can also influence the shapes of the fitted clusters. A small value of $\gamma$ imposes a strong restriction on the relative eigenvalues and consequently restricts the possible shapes and scales of the Gaussian components. A larger value imposes a weaker restriction and allows more heterogeneous cluster geometries while still preventing extreme covariance degeneracy.
+
+For example, setting $\gamma=1$ forces all eigenvalues appearing in the global constraint to be equal. More generally, increasing $\gamma$ permits increasingly elongated or heterogeneous clusters. In practice, $\gamma$ is therefore primarily regarded as a regularization parameter unless there is substantive prior knowledge that motivates a strong restriction on cluster shape.
+
+## Noise-proportion constraint
+
+The second restriction limits the proportion of the observed sample that can be attributed to the improper noise component.
+
+The constraint is imposed on the average pseudo-posterior probability of noise membership:
+$$
+\frac{1}{n}\sum_{i=1}^nz_{i0}(\theta) \leq \pi_{\max},
+$$
+where
+$$
+0<\pi_{\max}<1.
+$$
+
+It is important to distinguish this quantity from the mixture weight $\pi_0$. In general,
+$$
+\pi_0 \neq \frac{1}{n}\sum_{i=1}^nz_{i0}(\theta).
+$$
+
+The parameter $\pi_0$ is the weight assigned to the improper component in the pseudo-density, whereas the average pseudo-posterior $\frac{1}{n}\sum_{i=1}^nz_{i0}(\theta)$ measures how much of the observed sample is actually attributed to the noise component under the fitted model.
+
+The noise constraint therefore prevents the optimization from explaining an arbitrarily large fraction of the observations through the improper component. It forces the Gaussian components to explain a substantial portion of the data.
+
+Combining the mixture-weight, eigenratio, and noise constraints gives the finite-sample parameter space
+$$
+\Theta_n := \left\{ \theta: \pi_g\geq0 \ \forall \ g\geq 1, \pi_0 + \sum_{g=1}^G\pi_g =1; \ \frac{1}{n} \sum_{i=1}^nz_0(x_i,\theta) \leq\pi_{max}; \ \frac{\lambda_{\text{max}(\theta)}}{\lambda_{\text{min}(\theta)}} \leq \gamma  \right\}
+$$
+
+The constrained RIMLE estimator is therefore
+$$
+\theta_n(k) = \underset{\theta\in\Theta_n}{\operatorname{arg\,max}} \; l_n(\theta).
+$$
+
+The constraints serve different purposes. The eigenratio constraint prevents covariance degeneracy and controls the allowed covariance geometry, while the noise-proportion constraint limits the fraction of observations that can be represented by the improper component.
+
+## Interpretation of the noise constant $k$
+
+Although the pseudo-density contains the product $\pi_0 k$, the parameters $\pi_0$ and $k$ play different roles. The parameter $\pi_0$ is estimated as part of the pseudo-likelihood optimization, whereas $k$ is fixed before the optimization begins. Thus, $k$ should be regarded as a tuning parameter rather than as an ordinary mixture parameter [@hennig2008noise].
+
+The interpretation of $k$ is that it establishes a density level below which observations should increasingly be regarded as noise rather than as evidence for a Gaussian cluster. For an observation $x_i$, the Gaussian contribution of component $g$ is
+$$
+\pi_g\phi(x_i;\mu_g,\Sigma_g),
+$$
+while the noise contribution is $\pi_0k$.
+
+Increasing $k$ makes the noise component more competitive with the Gaussian components and will generally result in a larger estimated noise proportion. Conversely, decreasing $k$ makes the noise component less competitive and tends to force more observations to be explained by Gaussian components. The choice of $k$ therefore determines what constitutes a sufficiently low-density observation. Whether a small group of observations should be regarded as a genuine cluster or as a group of noise observations cannot generally be determined from the data alone. It is partly a modelling and interpretive decision. Consequently, RIMLE may be sensitive to the choice of $k$, and an appropriate value of $k$ is important in practice.
+
+One approach to selecting $k$ is to compare the fitted Gaussian components across a grid of candidate values. In particular, the fitted Mahalanobis distances can be compared with their theoretical $\chi^2$ distribution under the assumption that the observations assigned to the Gaussian components are appropriately described by the fitted Gaussian mixture. This provides a way of assessing whether the selected value of $k$ produces a plausible Gaussian clustering.
+
+The value $k=0$ can also be included as a limiting case corresponding to a pure Gaussian mixture model without an active noise component. Thus, searching over a grid of values of $k$ allows the robust mixture model to compete directly with the ordinary Gaussian mixture model.
+
+# Motivation for the matrix-variate extension
+
+The multivariate RIMLE framework assumes that each observation can naturally be represented as a vector in $\mathbb R^p$. In many applications, however, the observations have an intrinsic two-dimensional structure. Examples include repeated measurements arranged by two dimensions, spatial data recorded on a grid, image-like observations, or other data where rows and columns have distinct interpretations.
+
+Vectorizing such an observation produces a vector in $\mathbb R^{rc}$, but doing so and then fitting an unrestricted Gaussian covariance matrix has two major drawbacks.
+
+First, vectorization does not itself exploit the distinction between row and column variation. Second, an unrestricted covariance matrix for a vectorized $r\times c$ observation contains $\frac{rc(rc+1)}{2}$ covariance parameters for every Gaussian component. This number can become extremely large as $r$ and $c$ increase.
+
+The matrix-variate extension instead models each observation directly as a matrix and replaces the unrestricted covariance matrix with a Kronecker-structured covariance: $\Sigma_g = \mathbf V_g\otimes\mathbf U_g$.
+
+This reduces the number of covariance parameters to $\frac{r(r+1)}{2} + \frac{c(c+1)}{2}$, apart from the scale non-identifiability of the two covariance factors. More importantly, the matrix-normal formulation preserves the row-column structure of the observations. This allows variation associated with the rows and columns to be modelled separately while retaining their interaction through the Kronecker product. The next section develops this matrix-variate Gaussian mixture model and then incorporates the RIMLE improper noise component into the resulting matrix-valued clustering framework.
+
+## Matrix-Variate RIMLE Extension
+
+Here, we are going to be extending the main idea of multivariate RIMLE to deal with matrix data [@coretto2017consistency; @clark2023clustering; @viroli2011finite].
+Let $\mathbf{X}_i \in \mathbb{R}^{r\times c}$ be the realization of some random variable. Our goal is to cluster into $G$ distinct groups by maximizing a pseudo-log-likelihood. 
+
+We now extend the multivariate Gaussian mixture model underlying RIMLE to observations that possess an intrinsic matrix structure. Let
+$$
+\mathbf{X}_i \in \mathbb{R}^{r\times c}, \qquad i=1,\dots,n,
+$$
+denote the observed matrix-valued data. We assume that the observations arise from one of $G$ latent Gaussian clusters, with each cluster described by a matrix-variate normal distribution.
+
+Let $\phi_{r\times c}(\dots)$ be our matrix-variate normal density expressed as,
+$$
+\phi_{r\times c}(\mathbf{X};\mathbf{M},\mathbf{U},\mathbf{V}) = \frac{1}{(2\pi)^{\frac{rc}{2}}|\mathbf{V}|^{\frac{r}{2}}|\mathbf{U}|^{\frac{c}{2}}} \exp\left\{-\tfrac{1}{2}\text{tr}\left(\mathbf{V}^{-1}(\mathbf{X}-\mathbf{M})^\top\mathbf{U}^{-1}(\mathbf{X}-\mathbf{M})\right)\right\}.
+$$
+
+- $\mathbf{M}_g \in \mathbb{R}^{r\times c}$, is the mean matrix describing the cluster centre
+- $\mathbf{U}_g \in \mathbb{R}^{r\times r}$, is the row-covariance describing variation dependence between rows
+- $\mathbf{V}_g \in \mathbb{R}^{c\times c}$, is the column-covariance describing variation dependence between column
+
+$\mathbf{U}_g$ and $\mathbf{V}_g$ must be strictly positive definite (have strictly positive eigenvalues), $\mathbf{U}_g \succ 0, \mathbf{V}_g \succ 0$.
+
+Here we use the constrained Kronecker product $\Sigma = \mathbf{V} \otimes \mathbf{U}$ to significantly reduced our number of covariance parameters to $\frac{r(r+1)}{2} + \frac{c(c+1)}{2}$. The main drawback now being we estimate two smaller dependant covariance matrices. 
+
+## Connection with the multivariate normal distribution
+
+The matrix-variate normal distribution can be understood as a structured multivariate normal distribution. Under the usual column-wise vectorization convention [@clark2023clustering],
+$$
+\operatorname{vec}(\mathbf{X}) \sim N_{rc} \left(\operatorname{vec}(\mathbf{M}),\mathbf{V}\otimes\mathbf{U} \right).
+$$
+
+Thus, the full $rc\times rc$ covariance matrix of the vectorized observation is constrained to have the Kronecker-product form $\mathbf{\Sigma} = \mathbf{V} \otimes \mathbf{U}$. This relationship is useful for interpreting the matrix-normal model. It is still a Gaussian model on the $rc$ entries of $\mathbf{X}$, but rather than estimating an unrestricted covariance matrix, the covariance is required to decompose into a row component and a column component.
+
+The quadratic term appearing in the matrix-normal density can consequently be written in the familiar Mahalanobis form:
+$$
+\operatorname{tr}\left[\mathbf{V}^{-1}(\mathbf{X}-\mathbf{M})^\top\mathbf{U}^{-1}(\mathbf{X}-\mathbf{M})\right]=\operatorname{vec}(\mathbf{X}-\mathbf{M})^\top(\mathbf{V}\otimes\mathbf{U})^{-1}\operatorname{vec}(\mathbf{X}-\mathbf{M}).
+$$
+
+We therefore define the matrix-normal squared Mahalanobis distance as
+$$
+\mathcal{D}_M^2\left(\mathbf{X};\mathbf{M},\mathbf{U},\mathbf{V}\right) = \operatorname{tr}\left[\mathbf{V}^{-1}(\mathbf{X}-\mathbf{M})^\top\mathbf{U}^{-1}(\mathbf{X}-\mathbf{M}) \right].
+$$
+
+This quantity measures the discrepancy between $\mathbf{X}$ and the cluster centre $\mathbf{M}$ while accounting simultaneously for variation in the row and column directions [@pocuca2019assessing]. In particular, deviations occurring along directions of high covariance are penalized less than deviations occurring along directions of low covariance.
+
+
+## Identifiability of the covariance factors
+
+There is an important identifiability issue associated with the Kronecker representation. The factors $\mathbf{U}_g$ and $\mathbf{V}_g$ are not individually identifiable because, for any $a>0$,
+$$
+(a\mathbf{U}_g)\otimes(a^{-1}\mathbf{V}_g) = \mathbf{V}_g\otimes\mathbf{U}_g.
+$$
+
+Thus, only the product $\mathbf{V}_g\otimes\mathbf{U}_g$ is identifiable from the distribution of $\mathbf{X}$ [@clark2023clustering]. To obtain a unique representation of the two covariance factors, we impose the scale constraint
+$$
+\operatorname{tr}(\mathbf{U}_g)=r.
+$$
+
+Any estimated pair $(\mathbf{U}_g,\mathbf{V}_g)$ can then be rescaled according to
+$$
+\mathbf{U}_g^\star = \frac{r}{\operatorname{tr}(\mathbf{U}_g)} \mathbf{U}_g, \qquad
+\mathbf{V}_g^\star = \frac{\operatorname{tr}(\mathbf{U}_g)}{r} \mathbf{V}_g.
+$$
+
+This transformation leaves the implied full covariance unchanged: $\mathbf{V}_g^\star\otimes\mathbf{U}_g^\star = \mathbf{V}_g\otimes\mathbf{U}_g$, while ensuring $\operatorname{tr}(\mathbf{U}_g^\star)=r$. The trace constraint is therefore an identifiability constraint rather than an additional restriction on the covariance structure.
+
+## Matrix-Variate Gaussian Mixture Model with Noise
+
+Having defined the matrix-normal component, let $k>0$ denote a fixed constant density. The matrix-variate RIMLE pseudo-density is defined as
+$$
+f_k(\mathbf{X};\theta)=\pi_0 k+\sum_{g=1}^G\pi_g\phi_{r\times c}\left(\mathbf{X};\mathbf{M}_g,\mathbf{U}_g,\mathbf{V}_g\right),
+$$
+
+where
+$$
+\pi_0+\sum_{g=1}^G\pi_g=1, \qquad \pi_g\geq0, \quad g=0,\dots,G.
+$$
+
+The corresponding pseudo-posterior probability is
+$$
+z_{i0}(\theta)=\frac{\pi_0 k}{\pi_0 k+\sum_{g=1}^G\pi_g\phi_{r\times c}\left(\mathbf{X}_i;\mathbf{M}_g,\mathbf{U}_g,\mathbf{V}_g\right)},
+$$
+
+while the pseudo-posterior probability of Gaussian component $g$ is
+$$
+z_{ig}(\theta)=\frac{\pi_g\phi_{r\times c}\left(\mathbf{X}_i;\mathbf{M}_g,\mathbf{U}_g,\mathbf{V}_g\right)}{\pi_0 k+\sum_{h=1}^G\pi_h\phi_{r\times c}\left(\mathbf{X}_i;\mathbf{M}_h,\mathbf{U}_h,\mathbf{V}_h\right)}, \qquad g=1,\dots,G.
+$$
+
+These quantities satisfy
+$$
+\sum_{g=0}^Gz_{ig}(\theta)=1,
+$$
+but they are referred to as pseudo-posterior probabilities because the underlying pseudo-density is improper.
+
+The matrix-variate RIMLE pseudo-log-likelihood is therefore
+$$
+l_n(\theta)=\frac1n\sum_{i=1}^n\log\left[\pi_0 k+\sum_{g=1}^G\pi_g\phi_{r\times c}\left(\mathbf{X}_i;\mathbf{M}_g,\mathbf{U}_g,\mathbf{V}_g\right)\right].
+$$
+The central idea is that the Gaussian components explain observations that occur in sufficiently concentrated regions of the matrix-valued data space, while the improper noise component provides a stable alternative for observations that lie in sufficiently low-density regions.
+
+## Eigenvalues of the Kronecker covariance
+
+For matrix-variate observations, the covariance structure is represented by the Kronecker product. The eigenvalues of a Kronecker product are all possible products of the eigenvalues of its two constituent matrices. Let
+$$
+\lambda_1(\mathbf{U}_g),\ldots,\lambda_r(\mathbf{U}_g)
+$$
+denote the eigenvalues of $\mathbf{U}_g$, and let
+$$
+\lambda_1(\mathbf{V}_g),\ldots,\lambda_c(\mathbf{V}_g)
+$$
+
+denote the eigenvalues of $\mathbf{V}_g$. Then the $rc$ eigenvalues of $\boldsymbol{\Sigma}_g$ are
+$$
+\left\{\lambda_h(\mathbf{U}_g)\lambda_j(\mathbf{V}_g):h=1,\ldots,r,\;j=1,\ldots,c\right\}.
+$$
+
+Because $\mathbf{U}_g$ and $\mathbf{V}_g$ are positive definite, all of their eigenvalues are strictly positive. Consequently, the largest eigenvalue of the Kronecker covariance is obtained by multiplying the largest eigenvalues of the two covariance factors:
+
+$$
+\lambda_{\max}(\boldsymbol{\Sigma}_g) = \lambda_{\max}(\mathbf{U}_g) \lambda_{\max}(\mathbf{V}_g).
+$$
+
+Similarly, its smallest eigenvalue is obtained by multiplying the smallest eigenvalues:
+$$
+\lambda_{\min}(\boldsymbol{\Sigma}_g) = \lambda_{\min}(\mathbf{U}_g) \lambda_{\min}(\mathbf{V}_g).
+$$
+
+Therefore, the eigenratio of an individual matrix-normal component is
+$$
+\frac{\lambda_{\max}(\boldsymbol{\Sigma}_g)}{\lambda_{\min}(\boldsymbol{\Sigma}_g)}=\frac{\lambda_{\max}(\mathbf{U}_g)\lambda_{\max}(\mathbf{V}_g)}{\lambda_{\min}(\mathbf{U}_g)\lambda_{\min}(\mathbf{V}_g)}.
+$$
+
+This expression shows that the conditioning of the full $rc\times rc$ covariance matrix is determined jointly by the conditioning of its row and column covariance factors. However, the original RIMLE constraint is imposed globally across all Gaussian components rather than separately within each component. We therefore extend it directly to the matrix-normal setting by considering the complete set of eigenvalues generated by all Kronecker covariance matrices.
+
+Define
+$$
+\lambda_{\max}(\theta)=\max_{g=1,\ldots,G}\left\{\lambda_{\max}(\mathbf{U}_g)\lambda_{\max}(\mathbf{V}_g)\right\}, \qquad \lambda_{\min}(\theta)=\min_{g=1,\ldots,G}\left\{\lambda_{\min}(\mathbf{U}_g)\lambda_{\min}(\mathbf{V}_g)\right\}.
+$$
+
+The matrix-variate RIMLE parameter space is then restricted by
+$$
+\frac{\displaystyle\max_{g=1,\ldots,G}\left\{\lambda_{\max}(\mathbf{U}_g)\lambda_{\max}(\mathbf{V}_g)\right\}}{\displaystyle\min_{g=1,\ldots,G}\left\{\lambda_{\min}(\mathbf{U}_g)\lambda_{\min}(\mathbf{V}_g)\right\}}\leq \gamma.
+$$
+
+Importantly, the constraint is applied to the eigenvalues of the implied full covariance matrices $\boldsymbol{\Sigma}_g=\mathbf{V}_g\otimes\mathbf{U}_g$, rather than imposing separate eigenratio constraints on $\mathbf{U}_g$ and $\mathbf{V}_g$.
+
+# ECM Decomposition
+
+## EM Algorithm
+
+The Expectation-Maximization (EM) algorithm is an iterative procedure for obtaining maximum likelihood estimates in statistical models involving unobserved or latent variables. It is particularly useful for finite mixture models, where the cluster membership of each observation is unknown. Rather than maximizing the observed-data likelihood directly, the EM algorithm introduces latent membership indicators and alternates between estimating the expected cluster memberships and maximizing the resulting expected complete-data log-likelihood [@dempster1977maximum].
+
+## Matrix-Variate Extension
+
+The matrix-variate extension retains the general EM framework of RIMLE, but the maximization step must be modified to accommodate both the matrix-normal covariance structure and the constraints imposed on the parameter space. Because of the Kronecker product $\boldsymbol\Sigma_g = \mathbf{V}_g \otimes \mathbf{U}_g$, the row and column covariance factors are coupled in the likelihood. In addition, the global eigenratio constraint couples the covariance factors across all Gaussian components, while the noise-proportion constraint involves the mixing proportions. A direct maximization of the complete-data pseudo-log-likelihood over all parameters is therefore inconvenient.
+
+We consequently use an Expectation/Conditional Maximization (ECM) algorithm [@dempster1977maximum; @meng1993maximum]. The ECM algorithm replaces the single M-step of EM with a sequence of conditional maximization (CM) steps. Each CM step maximizes the expected complete-data pseudo-log-likelihood over a subset of the parameters while holding the remaining parameters fixed. This avoids the need to solve the full constrained optimization problem simultaneously.
+
+At iteration s, the E-step calculates the pseudo-posterior probabilities
+$$
+\sum_{i=1}^nz_{ig}^{(s)}, \quad g = 0,\dots,G.
+$$
+
+Then we define our Q-function as
+$$
+Q(\theta_1, \theta_2, \theta^{(s)}) = Q_1(\theta_1,\theta^{(s)}) + Q_2(\theta_2,\theta^{(s)}) + \text{const}
+$$
+where
+$$
+\begin{aligned}
+&Q_1(\theta_1,\theta^{(s)}) = \sum_{i=1}^n\sum_{g=1}^Gz_{ig}^{(s)}\log\phi_{r\times c}(\mathbf{X};\mathbf{M}_g,\mathbf{U}_g,\mathbf{V}_g) \\ 
+&Q_2(\theta_2,\theta^{(s)}) = \sum_{g=0}^G\sum_{i=1}^nz_{ig}^{(s)}\log\pi_g
+\end{aligned}
+$$
+
+The ECM iteration consequently consists of three conceptual stages: $\text{E-step} \rightarrow \text{CM1} \rightarrow \text{CM2}$.
+The E-step updates the pseudo-posterior memberships, CM1 updates the Gaussian component parameters with the covariance matrices subject to the RIMLE eigenratio constraint, and CM2 updates the mixture proportions subject to the RIMLE noise constraint.
+
+## E-step
+
+Given our current parameter estimates
+$$
+\theta^{(s)} = \{ \pi_g, \mathbf{M}_g, \mathbf{U}_g, \mathbf{V}_g\}
+$$
+
+the E-step calculates the pseudo-posterior probability that observation $\mathbf{X}_i$ belongs to each component.
+$$
+\begin{aligned}
+z_{ig}^{(s)}= 
+\begin{cases} 
+\displaystyle \frac{\pi_0^{(s)}k}{f_k(\mathbf{X}_i, \theta^{(s)})} & \text{if g = 0} \\[6 pt]
+\displaystyle \frac{\pi_g^{(s)}\phi_{r\times c}(\mathbf{X}_i; \mathbf{M}_g^{(s)}, \mathbf{U}_g^{(s)},  \mathbf{V}_g^{(s)})}{f_k(\mathbf{X}_i,\theta^{(s)})} & \text{if g = 1,2,..., G}
+\end{cases}
+\end{aligned}
+$$
+satisfying
+$$
+\sum_{g=0}^Gz_{ig} = 1.
+$$
+
+## CM1 Gaussian Parameter Estimates
+
+The first conditional maximization step updates the Gaussian component parameters $\theta_1 = \{\mathbf{M}_g, \mathbf{U}_g, \mathbf{V}_g: g=1,\dots,G \}$ subject to the global eigenratio constraint
+$$
+\frac{\displaystyle\max_{g}\left\{\lambda_{\max}(\mathbf{U}_g)\lambda_{\max}(\mathbf{V}_g)\right\}}{\displaystyle\min_{g}\left\{\lambda_{\min}(\mathbf{U}_g)\lambda_{\min}(\mathbf{V}_g)\right\}}\leq \gamma.
+$$
+
+The mean matrices and covariance factors are not equally difficult to update. The mean has a closed-form weighted maximum-likelihood estimate, whereas the covariance factors must be obtained through an alternating procedure.
+
+For fixed $\mathbf{U}_g$, $\mathbf{V}_g$ the update of the mean matrix is:
+$$
+\mathbf{M}_g^{(s+1)} = \frac{1}{\sum_{i=1}^nz_{ig}^{(s)}}\sum_{i=1}^n z_{i,g}^{(s)}\mathbf{X}_i
+$$
+
+The matrix-normal covariance factors are coupled through the quadratic form and there is no closed form update when both are unknown simultaneously. Instead, we condition on one covariance factor while maximizing with respect to the other. This produces the matrix-normal flip-flop algorithm inside CM1 [@dutilleul1999mle].
+
+Holding $\mathbf{U}_g$ fixed, the conditional maximizer for the column covariance factor is
+$$
+S^{(s)}_{\mathbf{V}, g} = \frac{1}{r\sum_{i=1}^nz_{ig}^{(s)}} \sum_{i=1}^nz_{i,g}^{(s)}(\mathbf{X}_i-\mathbf{M}_g^{(s+1)})^\top\mathbf{U}_g^{-1}(\mathbf{X}_i-\mathbf{M}_g^{(s+1)}).
+$$
+Similarly holding $\mathbf{V}_g$ fixed, the conditional maximizer for the row covariance factor is
+$$
+S^{(s)}_{\mathbf{U}, g} = \frac{1}{c\sum_{i=1}^nz_{ig}^{(s)}} \sum_{i=1}^nz_{i,g}^{(s)}(\mathbf{X}_i-\mathbf{M}_g^{(s+1)})\mathbf{V}_g^{-1}(\mathbf{X}_i-\mathbf{M}_g^{(s+1)})^\top
+$$
+In the absence of the eigenratio constraint, these matrices provide the usual matrix-normal flip-flop updates:
+$$
+\mathbf{V}_g \leftarrow S_{\mathbf{V}, g} \qquad \text{followed by} \qquad \mathbf{U}_g \leftarrow S_{\mathbf{U}, g}.
+$$
+These updates are alternated until the covariance portion of $Q_1$ has converged.
+
+However, in RIMLE the covariance factors must additionally satisfy the global eigenratio constraint. Therefore, the unconstrained scatter matrices cannot simply be accepted whenever they violate this constraint. The subsequent eigenvalue-shrinkage procedure modifies their eigenvalues while preserving their eigenvectors. This allows the covariance factors to remain positive definite while enforcing the required global bound. The resulting flip-flop procedure is therefore a conditional maximization within the larger CM1 step: $\text{CM1} \rightarrow \text{flip-flop covariance maximization} \rightarrow \text{eigenvalue-constrained updates}$.
+
+We are going to define the truncation operator $\ell$ as:
+$$
+\ell_\gamma(e,m) = \min\{\max\{e,m\},\gamma m\}
+$$
+
+## Nested CM1 Flip-Flop steps
+
+Inside the flip-flop loop of the CM1 step.
+
+1. Update $\mathbf{V}_g$ for $g = 1,\dots,G$, holding $\mathbf{U}_1,\dots,\mathbf{U}_G$ fixed. Compute unconstrained scatter matrices.
+$$
+S^{(s)}_{\mathbf{V}, g} = \frac{1}{r\sum_{i=1}^nz_{ig}^{(s)}} \sum_{i=1}^nz_{i,g}^{(s)}(\mathbf{X}_i-\mathbf{M}_g^{(s+1)})^\top\mathbf{U}_g^{-1}(\mathbf{X}_i-\mathbf{M}_g^{(s+1)})
+$$
+Perform spectral decomposition
+$$
+S_{\mathbf{V}, g} = \Gamma_{\mathbf{V}, g}\text{diag}(e_{g,1}^{(\mathbf{V})},\dots,e_{g,c}^{(\mathbf{V})})\Gamma_{\mathbf{V}, g}^\top
+$$
+Calculate fixed extreme eigenvalues of $\mathbf{U}$
+$$
+u_{\text{max}} = \underset{g,h}{\text{max}}\lambda_h(\mathbf{U}_g), \qquad
+u_{\text{min}} = \underset{g,h}{\text{min}}\lambda_h(\mathbf{U}_g)
+$$
+Set the conditional bound $\gamma\mathbf{V} = \gamma\frac{u_{\text{min}}}{u_{\text{max}}}$
+Check if $\frac{\text{max}_{g,j}e_{g,j}^{\mathbf{V}}}{\text{min}_{g,j}e_{g,j}^{\mathbf{V}}} \leq \gamma\mathbf{V}$
+  If yes we set $\mathbf V_g = S_{\mathbf{V},g}$
+  If no solve for $m_* > 0$
+$$
+\begin{aligned}
+&m_* = \underset{m>0}{\text{arg min}}\sum_{g=1}^G\sum_{i=1}^nz_{ig}^{(s)}\sum_{j=1}^c\left(\log \ell_{\gamma\mathbf{V}}(e_{g,j}^{(\mathbf{V})}, m) + \frac{e_{g,j}^{(\mathbf{V})}}{\ell_{\gamma\mathbf{V}}(e_{g,j}^{(\mathbf{V})}, m)} \right) \\
+\text{Set} \ &\mathbf{V}_g^{(s+1)} = \Gamma_{\mathbf{V}, g}\text{diag}(\ell_{\gamma\mathbf{V}}(e_{g,1}^{(\mathbf{V})},m_*),\dots,\ell_{\gamma\mathbf{V}}(e_{g,c}^{(\mathbf{V})},m_*) )\Gamma_{\mathbf{V}, g}^\top
+\end{aligned}
+$$
+
+2. Update $\mathbf{U}_g$ for $g = 1,\dots,G$, holding $\mathbf{V}_1,\dots,\mathbf{V}_G$ fixed
+$$
+S^{(s)}_{\mathbf{U}, g} = \frac{1}{c\sum_{i=1}^nz_{ig}^{(s)}} \sum_{i=1}^nz_{i,g}^{(s)}(\mathbf{X}_i-\mathbf{M}_g^{(s+1)})\mathbf{V}_g^{-1}(\mathbf{X}_i-\mathbf{M}_g^{(s+1)})^\top
+$$
+Perform spectral decomposition
+$$
+S_{\mathbf{U}, g} = \Gamma_{\mathbf{U}, g}\text{diag}(e_{g,1}^{(\mathbf{U})},\dots,e_{g,r}^{(\mathbf{U})})\Gamma_{\mathbf{U}, g}^\top
+$$
+Calculate fixed extreme eigenvalues of $\mathbf{U}$
+$$
+v_{\text{max}} = \underset{g,h}{\text{max}}\lambda_h(\mathbf{V}_g), \qquad
+v_{\text{min}} = \underset{g,h}{\text{min}}\lambda_h(\mathbf{V}_g)
+$$
+Set the conditional bound $\gamma\mathbf{U} = \gamma\frac{v_{\text{min}}}{v_{\text{max}}}$
+Check if $\frac{\text{max}_{g,j}e_{g,j}^{\mathbf{U}}}{\text{min}_{g,j}e_{g,j}^{\mathbf{U}}} \leq \gamma\mathbf{U}$
+  If yes we set $\mathbf U_g = S_{\mathbf{U},g}$
+  If no solve for $m_* > 0$
+$$
+\begin{aligned}
+&m_* = \underset{m>0}{\text{arg min}}\sum_{g=1}^G\sum_{i=1}^nz_{ig}^{(s)}\sum_{h=1}^r\left(\log \ell_{\gamma\mathbf{U}}(e_{g,h}^{(\mathbf{U})}, m) + \frac{e_{g,h}^{(\mathbf{U})}}{\ell_{\gamma\mathbf{U}}(e_{g,h}^{(\mathbf{U})}, m)} \right) \\
+\text{Set} \ &\mathbf{U}_g^{(s+1)} = \Gamma_{\mathbf{U}, g}\text{diag}(\ell_{\gamma\mathbf{U}}(e_{g,1}^{(\mathbf{U})},m_*),\dots,\ell_{\gamma\mathbf{U}}(e_{g,r}^{(\mathbf{U})},m_*) )\Gamma_{\mathbf{U}, g}^\top
+\end{aligned}
+$$
+
+3. Re scaling, at flip-flop termination. Repeat steps 1 and 2 until convergence of $Q_1$. Once converged we enforce identifiability
+$$
+\mathbf{U}_g^{\text{new}} \leftarrow \frac{r}{\text{tr}(\mathbf{U}_g)}\mathbf{U}_g^{\text{old}}, \qquad 
+\mathbf{V}_g^{\text{new}} \leftarrow \frac{\text{tr}(\mathbf{U}_g)}{r}\mathbf{V}_g^{\text{old}} \quad \forall g=1,\dots,G
+$$
+so that
+$$
+\mathbf{V}_g^{\text{new}} \otimes \mathbf{U}_g^{\text{new}} = \mathbf{V}_g^{\text{old}} \otimes \mathbf{U}_g^{\text{old}} 
+$$
+
+Here our $m$ defines the permissible eigenvalue interval $[m, \gamma m]$. Every eigenvalue below $m$ is pushed up to $m$ and every one above $\gamma m$ is pushed down to $\gamma m$. Rather than choosing an arbitrary m, we solve the one root optimization problem for $m_*$. This does not change the orientation of any cluster, just the scales to prevent degeneracy. 
+
+## CM2 Step
+
+After CM1 has updated the Gaussian parameters, the second conditional maximization step updates the mixing proportions $\theta_2 = \{\pi_0, \pi_g, \dots, \pi_G\}$. Given $\mathbf{M}_g^{(s+1)}, \mathbf{U}_g^{(s+1)}, \mathbf{V}_g^{(s+1)}$ we maximize
+$$
+Q_2 = \sum_{g=0}^G\sum_{i=1}^nz_{ig}^{(s)}\log \pi_g
+$$
+subject to the the constraint
+$$
+\frac{1}{n}\sum_{i=1}^n z_{i0} \leq \pi_{max}.
+$$
+
+Thus, we find the unconstrained mixture weights $\tilde\pi_g = \frac{\sum_{i=1}^nz_{ig}^{(s)}}{n}$ then we calculate
+$$
+z_{i0}(\mathbf{X}_i; \theta_1^{(s+1)},\tilde\theta_2)
+$$
+and if $\sum_{i=1}^n z_{i0} \leq n\pi_{max}$ then we keep. Otherwise we must modify the mixture proportions. The solution can be parameterized by letting $\pi_0 = \omega$ with the remaining mass equal to $1-\omega$. Relative proportions among Gaussian components remain.
+Thus,
+$$
+\pi_g=\frac{1-\omega}{n-\sum_{i=1}^nz_{i0}^{(s)}}\sum_{i=1}^nz_{ig}^{(s)}, \qquad g = 1,\dots,G.
+$$
+Implies
+$$
+\sum_{g=1}^G\pi_g=\frac{1-\omega}{n-\sum_{i=1}^nz_{i0}^{(s)}}\sum_{g=1}^G\sum_{i=1}^nz_{ig}^{(s)},
+$$
+since
+$$
+\sum_{g=1}^G\sum_{i=1}^nz_{ig}^{(s)} = n - \sum_{i=1}^nz_{i0}^{(s)}.
+$$
+So finally if
+$$
+\begin{aligned}
+\sum_{g=1}^G\pi_g = 1-\omega \\
+\implies \pi_0+\sum_{g=1}^G\pi_g = \omega+(1-\omega) = 1
+\end{aligned}
+$$
+
+We are looking for an $\omega_*$ that satisfies $\sum_{i=1}^nZ_{i0}(\omega_*) = n\pi_{max}$. We solve
+$$
+\sum_{i=1}^n\frac{\omega_*k}{\omega_*k+\frac{1-\omega_*}{n-\sum_{i=1}^nz_{i0}^{(s)}}\sum_{g=1}^G\sum_{i=1}^nz_{ig}^{(s)}\phi_{r\times c}(\mathbf{X}_i;\mathbf{M}_g^{(s+1)},\mathbf{U}_g^{(s+1)},\mathbf{V}_g^{(s+1)})} = n\pi_{\text{max}}
+$$
+
+Then, once we have $\omega_*$ we set
+$$
+\pi_0^{(s+1)} = \omega_* \qquad \text{and} \qquad \pi_g^{(s+1)} = \frac{1-\omega_*}{n-\sum_{i=1}^nz_{i0}^{(s)}}\sum_{i=1}^nz_{ig}^{(s)}.
+$$
+
+## Recap
+
+Initialization -> E-step -> CM1 M_g update -> CM1 Flip-Flop -> CM1 Rescaling -> CM2 Mixture proportions -> repeat from E-step until convergence
+
+
+# Hennig--Coretto-style initialization
+
+A more refined initialization first identifies observations in low-density regions and then clusters the remaining observations.
+
+For each observation, calculate its $q$-th nearest-neighbour distance using the Frobenius distance
+$$
+d_F(\mathbf X_i,\mathbf X_j)=||\mathbf X_i-\mathbf X_j||_F \\
+= \sqrt{\sum_{a=1}^r\sum_{b=1}^c(x_{iab}-x_{jab})^2}.
+$$
+
+Let $d_{i,(q)}$ denote the distance from $\mathbf X_i$ to its $q$-th nearest neighbour. Following Hennig and Coretto, we use $q=3$. The initial noise observations are
+$$
+\mathcal C_0=\left\{i:d_{i,(q)}>Q_{1-\pi_{\max}}\left(d_{1,(q)},\dots,d_{n,(q)}\right)\right\}.
+$$
+
+The remaining observations
+$$
+\mathcal R={1,\dots,n}\setminus\mathcal C_0
+$$
+are clustered into $G$ groups using agglomerative hierarchical clustering.
+
+For the resulting clusters $\mathcal C_1,\dots,\mathcal C_G$, the initial mean matrices are
+$$
+\mathbf M_g^{(0)}=\frac{1}{|\mathcal C_g|}\sum_{i\in\mathcal C_g}\mathbf X_i.
+$$
+
+The covariance factors are then obtained using the same matrix-normal flip-flop updates as above, followed by the rescaling
+
+The initial proportions are
+$$
+\pi_0^{(0)}=\frac{|\mathcal C_0|}{n},
+\qquad
+\pi_g^{(0)}=\frac{|\mathcal C_g|}{n},
+\quad g=1,\dots,G.
+$$
+Finally, the initial covariance matrices are checked against the global eigenratio constraint
+
+If necessary, the covariance factors are regularized using the same eigenvalue-shrinkage procedure as in the CM1 step. The ECM algorithm is then run from the resulting initial value. When multiple initialization are used, the solution with the largest pseudo-log-likelihood is selected.
+
+When automatic $k$-selection is enabled (`estimate_k = TRUE`) and the Hennig--Coretto initialization fails for all candidates on the $k$-grid because the global eigenratio constraint is violated, the implementation automatically increases $q$ by 1 and repeats the entire $k$-grid search. This retry continues until at least one $k$-candidate yields a valid fit, or until $q$ reaches its maximum allowed value $n-1$. If no valid fit is found after exhausting all $q$ values, the algorithm stops with an error.
+
+# Simulations
+
+\newpage
+
+# References
+
+
+
