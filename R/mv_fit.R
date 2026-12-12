@@ -89,7 +89,10 @@ mv_mixture_fit <- function(x_list, g, max_iter = 100, tol = 1e-06,
 	}
 
 	for (iteration in seq_len(max_iter)) {
-		log_density <- mv_e_step_log_density(x_list, params, g, n)
+		# Precompute components for fast E-step and M-step
+		comps <- mv_precompute_components(params, g, r, p)
+
+		log_density <- mv_e_step_log_density_fast(x_list, comps, g, n, params$pi)
 		responsibilities <- mv_normalize_responsibilities(log_density)
 
 		current_loglik <- mv_loglik(log_density)
@@ -99,8 +102,8 @@ mv_mixture_fit <- function(x_list, g, max_iter = 100, tol = 1e-06,
 			break
 		}
 
-		new_params <- mv_em_mstep(params, x_list, responsibilities, g, n, r, p,
-		                          warn_zero = TRUE)
+		new_params <- mv_em_mstep_fast(params, x_list, responsibilities, g, n, r, p,
+		                               warn_zero = TRUE, comps = comps)
 		new_params$pi <- new_params$pi / sum(new_params$pi)
 		params <- new_params
 

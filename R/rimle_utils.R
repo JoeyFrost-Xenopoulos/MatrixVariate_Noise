@@ -270,3 +270,30 @@ rimle_e_step_fast <- function(x_list, comps, g, n, k, pi0, pi) {
 
 	list(z = z, Zg = colSums(z), loglik = loglik)
 }
+
+#' Fast Q1 Computation Using Precomputed Components
+#'
+#' Computes the Q1 convergence criterion using precomputed component data.
+#' Avoids repeated Cholesky, logdet, and make_spd calls inside the g x n loop.
+#'
+#' @param x_list List of matrices.
+#' @param comps Precomputed component data from rimle_precompute_components.
+#' @param z Current responsibility matrix (n x g).
+#' @param g Number of Gaussian components.
+#' @param n Number of observations.
+#' @return Q1 value.
+#' @noRd
+rimle_compute_q1_fast <- function(x_list, comps, z, g, n) {
+  total <- 0
+  for (comp in seq_len(g)) {
+    cp <- comps[[comp]]
+    for (i in seq_len(n)) {
+      if (z[i, comp] == 0) next
+      centered <- x_list[[i]] - cp$M
+      U_inv_c <- backsolve(cp$U_chol, forwardsolve(t(cp$U_chol), centered))
+      trace_form <- sum(U_inv_c * (centered %*% cp$V_inv))
+      total <- total + z[i, comp] * (cp$const - 0.5 * trace_form)
+    }
+  }
+  total
+}

@@ -196,8 +196,8 @@ rimle_compute_knn_dists <- function(x_list, q, deterministic = FALSE) {
 	n <- length(x_list)
 
 	ann_dists <- tryCatch({
-		if (!deterministic && requireNamespace("RcppHNSW", quietly = TRUE)) {
-			stop("RcppHNSW not available")
+		if (deterministic || !requireNamespace("RcppHNSW", quietly = TRUE)) {
+			stop("Using exact distances")
 		}
 		x_mat <- do.call(rbind, lapply(x_list, as.vector))
 		index <- RcppHNSW::hnsw_build(x_mat, dim_type = "euclidean")

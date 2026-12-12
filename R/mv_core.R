@@ -441,3 +441,189 @@ mv_component_distances <- function(fit, x_list) {
 
 	distances[is.finite(distances)]
 }
+
+#' Precompute Component Data for Fast MV E-Step and M-Step
+#'
+#' Precomputes Cholesky factors, inverses, log-determinants, and constants
+#' for each component. Reuses Cholesky from SPD check when possible.
+#'
+#' @param params Current parameters (with pi, M, U, V).
+#' @param g Number of Gaussian components.
+#' @param r Number of rows.
+#' @param p Number of columns.
+#' @return List of precomputed component data.
+#' @noRd
+mv_precompute_components <- function(params, g, r, p) {
+	comps <- vector("list", g)
+	for (comp in seq_len(g)) {
+		U_sym <- (params$U[[comp]] + t(params$U[[comp]])) * 0.5
+		V_sym <- (params$V[[comp]] + t(params$V[[comp]])) * 0.5
+
+		U_chol <- try(chol(U_sym), silent = TRUE)
+		if (inherits(U_chol, "try-error")) {
+			U_spd <- make_spd(params$U[[comp]])
+			U_chol <- chol(U_spd)
+		}
+		V_chol <- try(chol(V_sym), silent = TRUE)
+		if (inherits(V_chol, "try-error")) {
+			V_spd <- make_spd(params$V[[comp]])
+			V_chol <- chol(V_spd)
+		}
+
+		U_inv <- chol2inv(U_chol)
+		V_inv <- chol2inv(V_chol)
+
+		U_logdet <- 2 * sum(log(diag(U_chol)))
+		V_logdet <- 2 * sum(log(diag(V_chol)))
+
+		comps[[comp]] <- list(
+			U_chol = U_chol, V_chol = V_chol,
+			U_inv = U_inv,   V_inv = V_inv,
+			U_logdet = U_logdet, V_logdet = V_logdet,
+			const = -0.5 * (r * p * log(2*pi) + p * U_logdet + r * V_logdet),
+			M = params$M[[comp]]
+		)
+	}
+	comps
+}
+
+#' Fast E-Step Log-Density Using Precomputed Components
+#'
+#' Computes log(pi_g) + log f(X_i | theta_g) for each observation and component
+#' using precomputed component data.
+#'
+#' @param x_list List of matrices.
+#' @param comps Precomputed component data from mv_precompute_components.
+#' @param g Number of Gaussian components.
+#' @param n Number of observations.
+#' @param pi Mixing proportions (length g).
+#' @return A matrix (n x g) of weighted log-densities for Gaussian components.
+#' @noRd
+mv_e_step_log_density_fast <- function(x_list, comps, g, n, pi) {
+	log_density <- matrix(NA_real_, nrow = n, ncol = g)
+	for (component in seq_len(g)) {
+		cp <- comps[[component]]
+		for (i in seq_len(n)) {
+			centered <- x_list[[i]] - cp$M
+			U_inv_c <- backsolve(cp$U_chol, forwardsolve(t(cp$U_chol), centered))
+			trace_form <- sum(U_inv_c * (centered %*% cp$V_inv))
+			log_density[i, component] <- log(pi[component]) + cp$const - 0.5 * trace_form
+		}
+	}
+	log_density
+}
+
+#' Fast M-Step Row Covariance Update
+#'
+#' Computes the row covariance update using precomputed V_inv.
+#'
+#' @param x_list List of matrices.
+#' @param mean_matrix Current mean matrix.
+#' @param v_inv Target column covariance inverse (precomputed).
+#' @param weights Numeric vector of responsibilities.
+#' @param weights_sum Effective sample size.
+#' @param r Number of rows.
+#' @param p Number of columns.
+#' @return Updated row covariance matrix (r x r), positive definite.
+#' @noRd
+mv_update_row_cov_fast <- function(x_list, mean_matrix, v_inv, weights,
+                                   weights_sum, r, p, scale_trace = TRUE) {
+	n <- length(x_list)
+	row_cov <- matrix(0, r, r)
+	for (i in seq_len(n)) {
+		centered <- x_list[[i]] - mean_matrix
+		row_cov <- row_cov + weights[i] * (centered %*% v_inv %*% t(centered))
+	}
+	row_cov <- row_cov / (p * weights_sum)
+	row_cov <- make_spd(row_cov)
+
+	if (scale_trace) {
+		row_scale <- r / sum(diag(row_cov))
+		row_cov <- row_cov * row_scale
+		# Positive scaling preserves SPD
+	}
+	row_cov
+}
+
+#' Fast M-Step Column Covariance Update
+#'
+#' Computes the column covariance update using precomputed U_inv.
+#'
+#' @param x_list List of matrices.
+#' @param mean_matrix Current mean matrix.
+#' @param u_inv Target row covariance inverse (precomputed).
+#' @param weights Numeric vector of responsibilities.
+#' @param weights_sum Effective sample size.
+#' @param r Number of rows.
+#' @param p Number of columns.
+#' @return Updated column covariance matrix (p x p), positive definite.
+#' @noRd
+mv_update_col_cov_fast <- function(x_list, mean_matrix, u_inv, weights,
+                                   weights_sum, r, p) {
+	n <- length(x_list)
+	col_cov <- matrix(0, p, p)
+	for (i in seq_len(n)) {
+		centered <- x_list[[i]] - mean_matrix
+		col_cov <- col_cov + weights[i] * (t(centered) %*% u_inv %*% centered)
+	}
+	col_cov <- col_cov / (r * weights_sum)
+	make_spd(col_cov)
+}
+
+#' Fast EM M-Step Using Precomputed Components
+#'
+#' Updates the parameters of the first `g` Gaussian components from posterior
+#' responsibilities using precomputed component inverses.
+#'
+#' @param params Current parameter list (pi, M, U, V).
+#' @param x_list Validated list of matrices.
+#' @param responsibilities Posterior responsibility matrix (n x g).
+#' @param g Number of Gaussian components.
+#' @param n Number of observations.
+#' @param r Number of rows.
+#' @param p Number of columns.
+#' @param warn_zero Logical: emit a warning when a component has zero effective membership.
+#' @param comps Precomputed component data from mv_precompute_components.
+#' @return A new parameter list with component pi, M, U, V updated.
+#' @noRd
+mv_em_mstep_fast <- function(params, x_list, responsibilities, g, n, r, p,
+                             warn_zero = FALSE, comps = NULL) {
+	component_sizes <- colSums(responsibilities)
+	new_params <- params
+
+	# If comps not provided, compute them
+	if (is.null(comps)) {
+		comps <- mv_precompute_components(params, g, r, p)
+	}
+
+	for (component in seq_len(g)) {
+		if (component_sizes[component] <= 0 || !is.finite(component_sizes[component])) {
+			if (warn_zero) {
+				warning(
+					sprintf(
+						"Component %d has zero effective membership; skipping update.",
+						component
+					),
+					call. = FALSE
+				)
+			}
+			next
+		}
+
+		weights <- responsibilities[, component]
+		weights_sum <- component_sizes[component]
+
+		mean_matrix <- mv_weighted_mean(x_list, weights, weights_sum, r, p)
+		row_cov <- mv_update_row_cov_fast(x_list, mean_matrix, comps[[component]]$V_inv,
+		                                  weights, weights_sum, r, p)
+		col_cov <- mv_update_col_cov_fast(x_list, mean_matrix, comps[[component]]$U_inv,
+		                                  weights, weights_sum, r, p)
+
+		new_params$pi[component] <- weights_sum / n
+		new_params$M[[component]] <- mean_matrix
+		new_params$U[[component]] <- row_cov
+		new_params$V[[component]] <- col_cov
+	}
+
+	new_params
+}

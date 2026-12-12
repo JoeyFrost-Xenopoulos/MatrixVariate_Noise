@@ -190,7 +190,113 @@ rimle_cm1_update_u <- function(x_list, params, g, n, gamma_U) {
 			t(eig_full_list[[comp]]$vectors)
 	}
 
-	list(mat = U_list, eigs = post_shrinkage_eigs)
+list(mat = U_list, eigs = post_shrinkage_eigs)
+}
+
+#' Update V Holding U Fixed (CM1 Inner Step) - Fast Version
+#'
+#' Uses precomputed component data (including U_inv) to avoid repeated
+#' solve(make_spd(...)) calls inside the observation loop.
+#'
+#' @param x_list List of matrices.
+#' @param params Current parameters.
+#' @param g Number of components.
+#' @param n Number of observations.
+#' @param gamma_V Conditional gamma bound for V.
+#' @param comps Precomputed component data from rimle_precompute_components.
+#' @return Updated V list.
+#' @noRd
+rimle_cm1_update_v_fast <- function(x_list, params, g, n, gamma_V, comps) {
+  V_list <- vector("list", g)
+  Zg <- params$Zg[seq_len(g)]
+  r <- nrow(x_list[[1]])
+  p <- ncol(x_list[[1]])
+
+  for (comp in seq_len(g)) {
+    S_V <- matrix(0, p, p)
+    U_inv <- comps[[comp]]$U_inv
+    for (i in seq_len(n)) {
+      centered <- x_list[[i]] - params$M[[comp]]
+      S_V <- S_V + params$z[i, comp] * t(centered) %*% U_inv %*% centered
+    }
+    S_V <- S_V / (r * Zg[comp])
+    V_list[[comp]] <- make_spd(S_V)
+  }
+
+  eig_values_list <- lapply(V_list, function(V) {
+    eigen(V, symmetric = TRUE, only.values = TRUE)$values
+  })
+  all_V_eigs <- unlist(eig_values_list)
+
+  if (max(all_V_eigs, na.rm = TRUE) / min(all_V_eigs, na.rm = TRUE) <= gamma_V) {
+    return(list(mat = V_list, eigs = eig_values_list))
+  }
+
+  eig_full_list <- lapply(V_list, function(V) eigen(V, symmetric = TRUE))
+  m_star <- rimle_compute_m_star(eig_values_list, Zg, gamma_V)
+
+  post_shrinkage_eigs <- vector("list", g)
+  for (comp in seq_len(g)) {
+    sh <- rimle_shrinkage(eig_full_list[[comp]]$values, m_star, gamma_V)
+    post_shrinkage_eigs[[comp]] <- sh
+    V_list[[comp]] <- eig_full_list[[comp]]$vectors %*% diag(sh) %*%
+      t(eig_full_list[[comp]]$vectors)
+  }
+
+  list(mat = V_list, eigs = post_shrinkage_eigs)
+}
+
+#' Update U Holding V Fixed (CM1 Inner Step) - Fast Version
+#'
+#' Uses precomputed component data (including V_inv) to avoid repeated
+#' solve(make_spd(...)) calls inside the observation loop.
+#'
+#' @param x_list List of matrices.
+#' @param params Current parameters.
+#' @param g Number of components.
+#' @param n Number of observations.
+#' @param gamma_U Conditional gamma bound for U.
+#' @param comps Precomputed component data from rimle_precompute_components.
+#' @return Updated U list.
+#' @noRd
+rimle_cm1_update_u_fast <- function(x_list, params, g, n, gamma_U, comps) {
+  U_list <- vector("list", g)
+  Zg <- params$Zg[seq_len(g)]
+  r <- nrow(x_list[[1]])
+  p <- ncol(x_list[[1]])
+
+  for (comp in seq_len(g)) {
+    S_U <- matrix(0, r, r)
+    V_inv <- comps[[comp]]$V_inv
+    for (i in seq_len(n)) {
+      centered <- x_list[[i]] - params$M[[comp]]
+      S_U <- S_U + params$z[i, comp] * centered %*% V_inv %*% t(centered)
+    }
+    S_U <- S_U / (p * Zg[comp])
+    U_list[[comp]] <- make_spd(S_U)
+  }
+
+  eig_values_list <- lapply(U_list, function(U) {
+    eigen(U, symmetric = TRUE, only.values = TRUE)$values
+  })
+  all_U_eigs <- unlist(eig_values_list)
+
+  if (max(all_U_eigs, na.rm = TRUE) / min(all_U_eigs, na.rm = TRUE) <= gamma_U) {
+    return(list(mat = U_list, eigs = eig_values_list))
+  }
+
+  eig_full_list <- lapply(U_list, function(U) eigen(U, symmetric = TRUE))
+  m_star <- rimle_compute_m_star(eig_values_list, Zg, gamma_U)
+
+  post_shrinkage_eigs <- vector("list", g)
+  for (comp in seq_len(g)) {
+    sh <- rimle_shrinkage(eig_full_list[[comp]]$values, m_star, gamma_U)
+    post_shrinkage_eigs[[comp]] <- sh
+    U_list[[comp]] <- eig_full_list[[comp]]$vectors %*% diag(sh) %*%
+      t(eig_full_list[[comp]]$vectors)
+  }
+
+  list(mat = U_list, eigs = post_shrinkage_eigs)
 }
 
 #' CM1 Step: Full Covariance Update with Flip-Flop
@@ -208,72 +314,81 @@ rimle_cm1_update_u <- function(x_list, params, g, n, gamma_U) {
 #' @return Updated params.
 #' @noRd
 rimle_cm1_step <- function(x_list, params, g, n, gamma,
-			    max_flip_flop = 50, tol = 1e-6) {
-	r <- nrow(x_list[[1]])
-	p <- ncol(x_list[[1]])
+                          max_flip_flop = 50, tol = 1e-6) {
+  r <- nrow(x_list[[1]])
+  p <- ncol(x_list[[1]])
 
-	for (comp in seq_len(g)) {
-		Zg <- params$Zg[comp]
-		if (Zg <= 1e-6) {
-			random_idx <- sample.int(n, size = 1)
-			params$M[[comp]] <- x_list[[random_idx]]
-			params$U[[comp]] <- make_spd(diag(r))
-			params$V[[comp]] <- make_spd(diag(p))
-			next
-		}
-		M_new <- matrix(0, r, ncol(x_list[[1]]))
-		for (i in seq_len(n)) {
-			M_new <- M_new + params$z[i, comp] * x_list[[i]]
-		}
-		params$M[[comp]] <- M_new / Zg
-	}
+  for (comp in seq_len(g)) {
+    Zg <- params$Zg[comp]
+    if (Zg <= 1e-6) {
+      random_idx <- sample.int(n, size = 1)
+      params$M[[comp]] <- x_list[[random_idx]]
+      params$U[[comp]] <- make_spd(diag(r))
+      params$V[[comp]] <- make_spd(diag(p))
+      next
+    }
+    M_new <- matrix(0, r, ncol(x_list[[1]]))
+    for (i in seq_len(n)) {
+      M_new <- M_new + params$z[i, comp] * x_list[[i]]
+    }
+    params$M[[comp]] <- M_new / Zg
+  }
 
-	prev_Q <- NULL
-	for (ff_iter in seq_len(max_flip_flop)) {
-		all_U_eigs <- unlist(lapply(params$U, function(U) {
-			eigen(U, symmetric = TRUE, only.values = TRUE)$values
-		}))
-		u_max <- max(all_U_eigs, na.rm = TRUE)
-		u_min <- min(all_U_eigs, na.rm = TRUE)
-		gamma_V <- gamma * u_min / u_max
+  prev_Q <- NULL
+  for (ff_iter in seq_len(max_flip_flop)) {
+    # Recompute comps with CURRENT U, V before each conditional update
+    comps <- rimle_precompute_components(params, g, r, p)
 
-		res_v <- rimle_cm1_update_v(x_list, params, g, n, gamma_V)
-		params$V <- res_v$mat
-		all_V_eigs <- unlist(res_v$eigs)
-		v_max <- max(all_V_eigs, na.rm = TRUE)
-		v_min <- min(all_V_eigs, na.rm = TRUE)
-		gamma_U <- gamma * v_min / v_max
+    all_U_eigs <- unlist(lapply(params$U, function(U) {
+      eigen(U, symmetric = TRUE, only.values = TRUE)$values
+    }))
+    u_max <- max(all_U_eigs, na.rm = TRUE)
+    u_min <- min(all_U_eigs, na.rm = TRUE)
+    gamma_V <- gamma * u_min / u_max
 
-		res_u <- rimle_cm1_update_u(x_list, params, g, n, gamma_U)
-		params$U <- res_u$mat
+    res_v <- rimle_cm1_update_v_fast(x_list, params, g, n, gamma_V, comps)
+    params$V <- res_v$mat
 
-		current_Q <- rimle_compute_q1(x_list, params, g, n)
-		if (!is.null(prev_Q)) {
-			relative_change <- abs(current_Q - prev_Q) / (abs(prev_Q) + 1e-10)
-			if (relative_change < tol) break
-		}
-		prev_Q <- current_Q
-	}
+    # Recompute comps because V changed
+    comps <- rimle_precompute_components(params, g, r, p)
 
-	for (comp in seq_len(g)) {
-		row_scale <- r / sum(diag(params$U[[comp]]))
-		U_new <- params$U[[comp]] * row_scale
-		V_new <- params$V[[comp]] / row_scale
+    all_V_eigs <- unlist(lapply(params$V, function(V) {
+      eigen(V, symmetric = TRUE, only.values = TRUE)$values
+    }))
+    v_max <- max(all_V_eigs, na.rm = TRUE)
+    v_min <- min(all_V_eigs, na.rm = TRUE)
+    gamma_U <- gamma * v_min / v_max
 
-		U_eigs <- eigen(U_new, symmetric = TRUE)
-		U_eigs$values <- pmax(U_eigs$values, 1e-10)
-		params$U[[comp]] <- U_eigs$vectors %*%
-			diag(U_eigs$values) %*% t(U_eigs$vectors)
+    res_u <- rimle_cm1_update_u_fast(x_list, params, g, n, gamma_U, comps)
+    params$U <- res_u$mat
 
-		V_eigs <- eigen(V_new, symmetric = TRUE)
-		V_eigs$values <- pmax(V_eigs$values, 1e-10)
-		params$V[[comp]] <- V_eigs$vectors %*%
-			diag(V_eigs$values) %*% t(V_eigs$vectors)
-	}
+    current_Q <- rimle_compute_q1_fast(x_list, comps, params$z, g, n)
+    if (!is.null(prev_Q)) {
+      relative_change <- abs(current_Q - prev_Q) / (abs(prev_Q) + 1e-10)
+      if (relative_change < tol) break
+    }
+    prev_Q <- current_Q
+  }
 
-	rimle_check_eigenratio_constraint(params, g, gamma)
+  for (comp in seq_len(g)) {
+    row_scale <- r / sum(diag(params$U[[comp]]))
+    U_new <- params$U[[comp]] * row_scale
+    V_new <- params$V[[comp]] / row_scale
 
-	params
+    U_eigs <- eigen(U_new, symmetric = TRUE)
+    U_eigs$values <- pmax(U_eigs$values, 1e-10)
+    params$U[[comp]] <- U_eigs$vectors %*%
+      diag(U_eigs$values) %*% t(U_eigs$vectors)
+
+    V_eigs <- eigen(V_new, symmetric = TRUE)
+    V_eigs$values <- pmax(V_eigs$values, 1e-10)
+    params$V[[comp]] <- V_eigs$vectors %*%
+      diag(V_eigs$values) %*% t(V_eigs$vectors)
+  }
+
+  rimle_check_eigenratio_constraint(params, g, gamma)
+
+  params
 }
 
 #' CM2 Step: Update Mixing Proportions
