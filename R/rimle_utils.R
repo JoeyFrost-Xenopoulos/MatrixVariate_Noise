@@ -109,41 +109,45 @@ rimle_compute_m_star <- function(eig_values_list, Zg, gamma) {
 #' @return Optimal omega_*.
 #' @noRd
 rimle_compute_omega_star <- function(x_list, params, g, n, k, Z0, pi_max) {
-	if (Z0 >= n - 1e-8) return(min(pi_max, 0.99))
+  if (Z0 >= n - 1e-8) return(min(pi_max, 0.99))
 
-	f <- function(omega) {
-		if (omega <= 0 || omega >= 1) return(NA_real_)
-		total <- 0
-		for (i in seq_len(n)) {
-			log_terms <- c(log(omega * k))
-			for (comp in seq_len(g)) {
-				gauss_dens <- rimle_mv_density(x_list[[i]], params$M[[comp]],
-							       params$U[[comp]], params$V[[comp]])
-				if (gauss_dens > 0) {
-					log_terms <- c(log_terms,
-						       log((1 - omega) / (n - Z0)) +
-						       log(params$Zg[comp]) +
-						       log(gauss_dens))
-				}
-			}
-			log_denom <- rimle_log_sum_exp(log_terms)
-			if (is.finite(log_denom) && log_denom > -700) {
-				total <- total + exp(log(omega * k) - log_denom)
-			}
-		}
-		total - n * pi_max
-	}
+  r <- nrow(x_list[[1]])
+  p <- ncol(x_list[[1]])
+  comps <- rimle_precompute_components(params, g, r, p)
 
-	tryCatch({
-		res <- uniroot(f, interval = c(1e-8, min(pi_max, 1 - 1e-8)),
-			       tol = 1e-8, extendInt = "no")
-		min(res$root, pi_max)
-	}, error = function(e) {
-		omegas <- seq(1e-8, pi_max, length.out = 100)
-		f_vals <- sapply(omegas, f)
-		if (!any(is.finite(f_vals))) return(min(pi_max, 0.5))
-		omegas[which.min(abs(f_vals))]
-	})
+  # Precompute n x g matrix of LOG-GAUSSIAN densities ONCE
+  log_gauss_dens <- matrix(0, n, g)
+  for (comp in seq_len(g)) {
+    cp <- comps[[comp]]
+    for (i in seq_len(n)) {
+      centered <- x_list[[i]] - cp$M
+      U_inv_c <- backsolve(cp$U_chol, forwardsolve(t(cp$U_chol), centered))
+      trace_form <- sum(U_inv_c * (centered %*% cp$V_inv))
+      log_gauss_dens[i, comp] <- cp$const - 0.5 * trace_form
+    }
+  }
+  Zg <- params$Zg[seq_len(g)]
+  log_Zg <- log(Zg)
+
+  f <- function(omega) {
+    if (omega <= 0 || omega >= 1) return(NA_real_)
+    log_noise <- log(omega * k)
+    # sweep adds log_Zg across COLUMNS (components) - correct recycling
+    log_gauss <- log((1 - omega) / (n - Z0)) + sweep(log_gauss_dens, 2, log_Zg, "+")
+    log_denom <- apply(cbind(log_noise, log_gauss), 1, rimle_log_sum_exp)
+    total <- sum(exp(log_noise - log_denom)[is.finite(log_denom)])
+    total - n * pi_max
+  }
+
+  tryCatch({
+    res <- uniroot(f, interval = c(1e-8, min(pi_max, 1 - 1e-8)), tol = 1e-8, extendInt = "no")
+    min(res$root, pi_max)
+  }, error = function(e) {
+    omegas <- seq(1e-8, pi_max, length.out = 100)
+    f_vals <- vapply(omegas, f, numeric(1))
+    if (!any(is.finite(f_vals))) return(min(pi_max, 0.5))
+    omegas[which.min(abs(f_vals))]
+  })
 }
 
 #' Matrix-Variate Mahalanobis Distance
