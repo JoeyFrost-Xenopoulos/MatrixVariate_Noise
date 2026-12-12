@@ -181,3 +181,88 @@ rimle_compute_q1 <- function(x_list, params, g, n) {
 	}
 	total
 }
+
+#' Precompute Component Data for Fast E-Step and CM1
+#'
+#' Precomputes Cholesky factors, inverses, log-determinants, and constants
+#' for each component. Reuses Cholesky from SPD check when possible.
+#'
+#' @param params Current parameters.
+#' @param g Number of Gaussian components.
+#' @param r Number of rows.
+#' @param p Number of columns.
+#' @return List of precomputed component data.
+#' @noRd
+rimle_precompute_components <- function(params, g, r, p) {
+	comps <- vector("list", g)
+	for (comp in seq_len(g)) {
+		U_sym <- (params$U[[comp]] + t(params$U[[comp]])) * 0.5
+		V_sym <- (params$V[[comp]] + t(params$V[[comp]])) * 0.5
+
+		U_chol <- try(chol(U_sym), silent = TRUE)
+		if (inherits(U_chol, "try-error")) {
+			U_spd <- make_spd(params$U[[comp]])
+			U_chol <- chol(U_spd)
+		}
+		V_chol <- try(chol(V_sym), silent = TRUE)
+		if (inherits(V_chol, "try-error")) {
+			V_spd <- make_spd(params$V[[comp]])
+			V_chol <- chol(V_spd)
+		}
+
+		U_inv <- chol2inv(U_chol)
+		V_inv <- chol2inv(V_chol)
+
+		U_logdet <- 2 * sum(log(diag(U_chol)))
+		V_logdet <- 2 * sum(log(diag(V_chol)))
+
+		comps[[comp]] <- list(
+			U_chol = U_chol, V_chol = V_chol,
+			U_inv = U_inv,   V_inv = V_inv,
+			U_logdet = U_logdet, V_logdet = V_logdet,
+			const = -0.5 * (r * p * log(2*pi) + p * U_logdet + r * V_logdet),
+			M = params$M[[comp]]
+		)
+	}
+	comps
+}
+
+#' Fast E-Step Using Precomputed Components
+#'
+#' Computes responsibilities and log-likelihood using precomputed component data.
+#' Avoids repeated Cholesky, logdet, and make_spd calls inside the n x g loop.
+#'
+#' @param x_list List of matrices.
+#' @param comps Precomputed component data from rimle_precompute_components.
+#' @param g Number of Gaussian components.
+#' @param n Number of observations.
+#' @param k Noise constant density.
+#' @param pi0 Noise mixing proportion.
+#' @param pi Component mixing proportions.
+#' @return List with z, Zg, and loglik.
+#' @noRd
+rimle_e_step_fast <- function(x_list, comps, g, n, k, pi0, pi) {
+	log_density_gauss <- matrix(0, n, g)
+	for (comp in seq_len(g)) {
+		cp <- comps[[comp]]
+		for (i in seq_len(n)) {
+			centered <- x_list[[i]] - cp$M
+			U_inv_c <- backsolve(cp$U_chol, forwardsolve(t(cp$U_chol), centered))
+			trace_form <- sum(U_inv_c * (centered %*% cp$V_inv))
+			log_density_gauss[i, comp] <- log(pi[comp]) + cp$const - 0.5 * trace_form
+		}
+	}
+
+	log_density_noise <- log(pi0) + log(k)
+	log_density <- cbind(log_density_gauss, matrix(log_density_noise, n, 1))
+
+	z <- matrix(0, n, g + 1)
+	loglik <- 0
+	for (i in seq_len(n)) {
+		normalizer <- rimle_log_sum_exp(log_density[i, ])
+		z[i, ] <- exp(log_density[i, ] - normalizer)
+		loglik <- loglik + normalizer
+	}
+
+	list(z = z, Zg = colSums(z), loglik = loglik)
+}

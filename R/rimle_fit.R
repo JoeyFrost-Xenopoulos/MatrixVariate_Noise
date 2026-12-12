@@ -29,6 +29,9 @@ rimle_fit_impl <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 
 	nstart <- as.integer(nstart)
 
+	# Force nstart=1 for deterministic Hennig-Coretto initialization
+	if (init == "hennig-coretto") nstart <- 1L
+
 	for (start in seq_len(nstart)) {
 		if (init == "random") {
 			params <- rimle_random_init(x_list, g, pi_max = pi_max, gamma = gamma)
@@ -69,26 +72,37 @@ rimle_fit_impl <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 
 		rimle_check_eigenratio_constraint(params, g, gamma)
 
-		params$z <- matrix(0, n, g + 1)
+		r <- nrow(x_list[[1]])
+		p <- ncol(x_list[[1]])
 
 		loglik_trace <- numeric(0)
 		converged <- FALSE
 
-		for (iteration in seq_len(max_iter)) {
+		# Initial E-step at θ⁽⁰⁾ (from initialization) — DO NOT push to loglik_trace yet
+		comps <- rimle_precompute_components(params, g, r, p)
+		e_res <- rimle_e_step_fast(x_list, comps, g, n, k, params$pi0, params$pi)
+		params$z <- e_res$z
+		params$Zg <- e_res$Zg
 
-			params <- rimle_e_step(x_list, params, g, n, k)
+		for (iteration in seq_len(max_iter)) {
+			# CM1 + CM2 update to θ⁽ᵗ⁾
 			params <- rimle_cm1_step(x_list, params, g, n, gamma)
 			params <- rimle_cm2_step(x_list, params, g, n, k, pi_max)
 
-			current_loglik <- rimle_loglik(x_list, params, g, k)
+			# E-step at NEW parameters θ⁽ᵗ⁾
+			comps <- rimle_precompute_components(params, g, r, p)
+			e_res <- rimle_e_step_fast(x_list, comps, g, n, k, params$pi0, params$pi)
+			params$z <- e_res$z
+			params$Zg <- e_res$Zg
+			current_loglik <- e_res$loglik
+
+			loglik_trace <- c(loglik_trace, current_loglik)  # loglik_trace[iteration] = θ⁽ᵗ⁾
 
 			if (!is.finite(current_loglik)) {
 				stop("Non-finite log-likelihood")
 			}
 
-
-			loglik_trace <- c(loglik_trace, current_loglik)
-
+			# Compare current vs previous: loglik_trace[iteration] vs loglik_trace[iteration-1]
 			if (iteration > 1 &&
 			    abs(loglik_trace[iteration] - loglik_trace[iteration - 1]) /
 			    (abs(loglik_trace[iteration - 1]) + .Machine$double.eps) < tol) {

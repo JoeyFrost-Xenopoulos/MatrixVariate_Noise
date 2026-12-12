@@ -192,11 +192,11 @@ rimle_random_init <- function(x_list, g, pi_max = 0.5, gamma = 1000) {
 #' @param q Nearest neighbor order.
 #' @return Numeric vector of q-NN distances.
 #' @noRd
-rimle_compute_knn_dists <- function(x_list, q) {
+rimle_compute_knn_dists <- function(x_list, q, deterministic = FALSE) {
 	n <- length(x_list)
 
 	ann_dists <- tryCatch({
-		if (!requireNamespace("RcppHNSW", quietly = TRUE)) {
+		if (!deterministic && requireNamespace("RcppHNSW", quietly = TRUE)) {
 			stop("RcppHNSW not available")
 		}
 		x_mat <- do.call(rbind, lapply(x_list, as.vector))
@@ -252,7 +252,7 @@ rimle_hennig_coretto_init <- function(x_list, g, pi_max = 0.5, q = 3, gamma = 10
 	}
 	q <- as.integer(q)
 
-	knn_dists <- rimle_compute_knn_dists(x_list, q)
+	knn_dists <- rimle_compute_knn_dists(x_list, q, deterministic = TRUE)
 
 	noise_threshold <- quantile(knn_dists, probs = 1 - pi_max, names = FALSE)
 
