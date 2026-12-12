@@ -1,5 +1,5 @@
 ---
-title: "Untitled"
+title: "MODEL TESTS"
 format: html
 ---
 
@@ -26,7 +26,7 @@ library(mclust)
 set.seed(NULL)
 
 rimle_fit(x_list, g = 2, estimate_k = TRUE, init = "hennig-coretto", verbose = TRUE, nstart = 1)
-rimle_fit(x_list_viroli, g = 3, estimate_k = TRUE, init = "hennig-coretto", verbose = TRUE, nstart = 1, pi_max = 0.1)
+rimle_fit(x_list_viroli, g = 3, estimate_k = TRUE, init = "hennig-coretto", verbose = TRUE, nstart = 1, pi_max = 0.5, use_parallel = TRUE)
 ```
 
 
@@ -75,10 +75,31 @@ for (idx in outlier_idx_viroli) {
 
 ```{r}
 library(profvis)
+library(RIMLEMV)
+library(dplyr)
+
 p <- profvis({
-  RIMLEMV::rimle_fit(x_list, g = 2, estimate_k = TRUE, init = "hennig-coretto",
-                     nstart = 10, verbose = FALSE, use_parallel = FALSE)
-}, interval = 0.005)
-p
+  RIMLEMV::rimle_fit(
+    x_list,
+    g = 2,
+    estimate_k = TRUE,
+    init = "hennig-coretto",
+    nstart = 10,
+    verbose = FALSE,
+    use_parallel = FALSE
+  )
+}, interval = 0.005,
+   prof_output = "rimle_profile.out")
+
+profile_summary <- summaryRprof(
+  "rimle_profile.out",
+  memory = "both"
+)
+
+# Functions ranked by total time
+head(profile_summary$by.total, 20)
+
+# Functions ranked by time spent in the function itself
+head(profile_summary$by.self, 20)
 ```
 
