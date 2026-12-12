@@ -313,39 +313,17 @@ mv_update_col_cov <- function(x_list, mean_matrix, u_inv_target, weights,
 #' @noRd
 mv_em_mstep <- function(params, x_list, responsibilities, g, n, r, p,
                           warn_zero = FALSE) {
-	component_sizes <- colSums(responsibilities)
-	new_params <- params
-
-	for (component in seq_len(g)) {
-		if (component_sizes[component] <= 0 || !is.finite(component_sizes[component])) {
-			if (warn_zero) {
-				warning(
-					sprintf(
-						"Component %d has zero effective membership; skipping update.",
-						component
-					),
-					call. = FALSE
-				)
-			}
-			next
-		}
-
-		weights <- responsibilities[, component]
-		weights_sum <- component_sizes[component]
-
-		mean_matrix <- mv_weighted_mean(x_list, weights, weights_sum, r, p)
-		row_cov <- mv_update_row_cov(x_list, mean_matrix, params$V[[component]],
-		                              weights, weights_sum, r, p)
-		col_cov <- mv_update_col_cov(x_list, mean_matrix, row_cov,
-		                              weights, weights_sum, r, p)
-
-		new_params$pi[component] <- weights_sum / n
-		new_params$M[[component]] <- mean_matrix
-		new_params$U[[component]] <- row_cov
-		new_params$V[[component]] <- col_cov
-	}
-
-	new_params
+	mv_em_mstep_fast(
+		params = params,
+		x_list = x_list,
+		responsibilities = responsibilities,
+		g = g,
+		n = n,
+		r = r,
+		p = p,
+		warn_zero = warn_zero,
+		comps = NULL
+	)
 }
 
 #' Compute Component Parameters from Cluster Assignments
@@ -487,6 +465,45 @@ mv_precompute_components <- function(params, g, r, p) {
 	comps
 }
 
+#' Vectorized Component Log-Densities for Fast E-Step
+#'
+#' Computes log-densities for all observations for a single component
+#' using block BLAS operations instead of per-observation loops.
+#'
+#' @param x_list List of matrices (n observations, each r x p).
+#' @param cp Precomputed component data (M, U_chol, V_inv, const).
+#' @param r Number of rows.
+#' @param p Number of columns.
+#' @param n Number of observations.
+#' @return Numeric vector of length n: unnormalized log-densities (without log pi).
+#' @noRd
+mv_component_log_densities <- function(x_list, cp, r, p, n) {
+	centered_stack <- do.call(rbind, lapply(x_list, function(x) x - cp$M))
+
+	# Reshape to r x (p*n) with columns grouped by observation
+	# centered_stack is (r*n) x p, rows grouped by obs (r rows per obs)
+	# We want Y of size r x (p*n) where columns (i-1)*p + 1 to i*p are obs i's p columns
+	centered_array <- aperm(array(t(centered_stack), dim = c(p, r, n)), c(2, 1, 3))
+	Y <- matrix(centered_array, nrow = r, ncol = p * n)
+
+	# Apply U^{-1} = U_chol^{-1} U_chol^{-T} to each obs block
+	Z_row <- forwardsolve(t(cp$U_chol), Y)
+	U_inv_Y <- backsolve(cp$U_chol, Z_row)
+
+	# Convert U_inv_Y (r x p*n, cols grouped by obs) back to (r*n) x p, rows grouped by obs
+	U_inv_c_stack <- matrix(aperm(array(U_inv_Y, dim = c(r, p, n)), c(2, 1, 3)),
+	                        nrow = r * n, ncol = p, byrow = TRUE)
+
+	# Right multiplication by V_inv: centered_stack %*% V_inv
+	right_stack <- centered_stack %*% cp$V_inv
+
+	# Elementwise product and sum over rows/columns for each observation
+	prod_mat <- matrix(rowSums(U_inv_c_stack * right_stack), nrow = r, ncol = n)
+	trace_forms <- colSums(prod_mat)
+
+	cp$const - 0.5 * trace_forms
+}
+
 #' Fast E-Step Log-Density Using Precomputed Components
 #'
 #' Computes log(pi_g) + log f(X_i | theta_g) for each observation and component
@@ -501,14 +518,11 @@ mv_precompute_components <- function(params, g, r, p) {
 #' @noRd
 mv_e_step_log_density_fast <- function(x_list, comps, g, n, pi) {
 	log_density <- matrix(NA_real_, nrow = n, ncol = g)
+	r <- nrow(x_list[[1]])
+	p <- ncol(x_list[[1]])
 	for (component in seq_len(g)) {
 		cp <- comps[[component]]
-		for (i in seq_len(n)) {
-			centered <- x_list[[i]] - cp$M
-			U_inv_c <- backsolve(cp$U_chol, forwardsolve(t(cp$U_chol), centered))
-			trace_form <- sum(U_inv_c * (centered %*% cp$V_inv))
-			log_density[i, component] <- log(pi[component]) + cp$const - 0.5 * trace_form
-		}
+		log_density[, component] <- log(pi[component]) + mv_component_log_densities(x_list, cp, r, p, n)
 	}
 	log_density
 }
@@ -529,18 +543,21 @@ mv_e_step_log_density_fast <- function(x_list, comps, g, n, pi) {
 mv_update_row_cov_fast <- function(x_list, mean_matrix, v_inv, weights,
                                    weights_sum, r, p, scale_trace = TRUE) {
 	n <- length(x_list)
-	row_cov <- matrix(0, r, r)
-	for (i in seq_len(n)) {
-		centered <- x_list[[i]] - mean_matrix
-		row_cov <- row_cov + weights[i] * (centered %*% v_inv %*% t(centered))
-	}
+	w_sqrt <- sqrt(pmax(weights, 0))
+	centered_list <- lapply(x_list, function(x) x - mean_matrix)
+	weighted_centered <- lapply(seq_len(n), function(i) w_sqrt[i] * centered_list[[i]])
+
+	W_cat <- do.call(cbind, weighted_centered)
+	C_cat <- do.call(cbind, centered_list)
+
+	row_cov <- (W_cat %*% kronecker(diag(n), v_inv)) %*% t(C_cat)
+	row_cov <- (row_cov + t(row_cov)) * 0.5
 	row_cov <- row_cov / (p * weights_sum)
 	row_cov <- make_spd(row_cov)
 
 	if (scale_trace) {
 		row_scale <- r / sum(diag(row_cov))
 		row_cov <- row_cov * row_scale
-		# Positive scaling preserves SPD
 	}
 	row_cov
 }
@@ -561,11 +578,14 @@ mv_update_row_cov_fast <- function(x_list, mean_matrix, v_inv, weights,
 mv_update_col_cov_fast <- function(x_list, mean_matrix, u_inv, weights,
                                    weights_sum, r, p) {
 	n <- length(x_list)
-	col_cov <- matrix(0, p, p)
-	for (i in seq_len(n)) {
-		centered <- x_list[[i]] - mean_matrix
-		col_cov <- col_cov + weights[i] * (t(centered) %*% u_inv %*% centered)
-	}
+	w_sqrt <- sqrt(pmax(weights, 0))
+	centered_list <- lapply(x_list, function(x) x - mean_matrix)
+	weighted_centered <- lapply(seq_len(n), function(i) w_sqrt[i] * centered_list[[i]])
+
+	W_stack <- do.call(rbind, weighted_centered)
+	C_stack <- do.call(rbind, centered_list)
+
+	col_cov <- crossprod(W_stack, kronecker(diag(n), u_inv) %*% C_stack)
 	col_cov <- col_cov / (r * weights_sum)
 	make_spd(col_cov)
 }
