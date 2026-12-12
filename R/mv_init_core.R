@@ -44,8 +44,10 @@ mv_init_whitening_basis <- function(x_list) {
 #' @return A numeric matrix (n x (r*p)) of whitened, vectorized matrices.
 #' @noRd
 mv_whitened_vectorized_matrices <- function(x_list, init_basis) {
-	row_whitener <- solve(chol(init_basis$row_cov))
-	col_whitener <- t(solve(chol(init_basis$col_cov)))
+	row_chol <- chol(init_basis$row_cov)
+	col_chol <- chol(init_basis$col_cov)
+	row_whitener <- backsolve(row_chol, diag(nrow(row_chol)))
+	col_whitener <- t(backsolve(col_chol, diag(ncol(col_chol))))
 
 	do.call(rbind, lapply(x_list, function(x) {
 		centered <- x - init_basis$mean
@@ -111,18 +113,20 @@ mv_short_em_burn_in <- function(params, x_list, g, max_iter = 3L) {
 	max_iter <- as.integer(max_iter)
 
 	for (iteration in seq_len(max_iter)) {
-		log_density <- mv_e_step_log_density(x_list, params, g, n)
+		comps <- mv_precompute_components(params, g, r, p)
+		log_density <- mv_e_step_log_density_fast(x_list, comps, g, n, params$pi)
 		responsibilities <- mv_normalize_responsibilities(log_density)
-		new_params <- mv_em_mstep(params, x_list, responsibilities, g, n, r, p,
-		                          warn_zero = FALSE)
+		new_params <- mv_em_mstep_fast(params, x_list, responsibilities, g, n, r, p,
+		                               warn_zero = FALSE, comps = comps)
 		if (sum(new_params$pi) > 0) {
 			new_params$pi <- new_params$pi / sum(new_params$pi)
 		}
 		params <- new_params
 	}
 
+	comps <- mv_precompute_components(params, g, r, p)
 	params$cluster <- max.col(mv_normalize_responsibilities(
-		mv_e_step_log_density(x_list, params, g, n)
+		mv_e_step_log_density_fast(x_list, comps, g, n, params$pi)
 	), ties.method = "first")
 
 	params
@@ -140,7 +144,10 @@ mv_short_em_burn_in <- function(params, x_list, g, max_iter = 3L) {
 #' @noRd
 mv_initialization_loglik <- function(params, x_list, g) {
 	n <- length(x_list)
-	log_density <- mv_e_step_log_density(x_list, params, g, n)
+	r <- nrow(x_list[[1]])
+	p <- ncol(x_list[[1]])
+	comps <- mv_precompute_components(params, g, r, p)
+	log_density <- mv_e_step_log_density_fast(x_list, comps, g, n, params$pi)
 	mv_loglik(log_density)
 }
 
