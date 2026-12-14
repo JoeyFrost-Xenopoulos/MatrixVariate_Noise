@@ -8,9 +8,9 @@ format:
     margin-right: 1in
     margin-top: 1in
     margin-bottom: 1in
-mainfont: "Times New Roman"
 fontsize: 12pt
-csl: apa-7th-edition.csl
+csl: chicago-author-date-16th-edition.csl
+keep-tex: true
 bibliography: ref.bib
 number-sections: false
 header-includes:
