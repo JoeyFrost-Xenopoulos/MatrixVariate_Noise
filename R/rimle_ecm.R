@@ -362,6 +362,9 @@ rimle_cm1_step <- function(x_list, params, g, n, gamma,
     res_u <- rimle_cm1_update_u_fast(x_list, params, g, n, gamma_U, comps)
     params$U <- res_u$mat
 
+    # Recompute comps because U changed
+    comps <- rimle_precompute_components(params, g, r, p)
+
     current_Q <- rimle_compute_q1_fast(x_list, comps, params$z, g, n)
     if (!is.null(prev_Q)) {
       relative_change <- abs(current_Q - prev_Q) / (abs(prev_Q) + 1e-10)

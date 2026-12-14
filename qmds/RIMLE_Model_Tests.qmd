@@ -21,12 +21,12 @@ x_list <- c(x_list, contam)
 
 
 ```{r}
-library(RIMLEMV)
+library(MATRIMLE)
 library(mclust)
 set.seed(NULL)
 
 rimle_fit(x_list, g = 2, estimate_k = TRUE, init = "hennig-coretto", verbose = TRUE, nstart = 1)
-rimle_fit(x_list_viroli, g = 3, estimate_k = TRUE, init = "hennig-coretto", verbose = TRUE, nstart = 1, pi_max = 0.5, use_parallel = TRUE)
+rimle_fit(x_list_viroli, g = 3, estimate_k = TRUE, init = "hennig-coretto", verbose = TRUE, nstart = 1, pi_max = 0.5, use_parallel = FALSE)
 ```
 
 
