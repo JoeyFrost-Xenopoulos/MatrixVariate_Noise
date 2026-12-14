@@ -541,11 +541,10 @@ mv_e_step_log_density_fast <- function(x_list, comps, g, n, pi) {
 #' @return Updated row covariance matrix (r x r), positive definite.
 #' @noRd
 mv_update_row_cov_fast <- function(x_list, mean_matrix, v_inv, weights,
-                                   weights_sum, r, p, scale_trace = TRUE) {
+                                    weights_sum, r, p, scale_trace = TRUE) {
 	n <- length(x_list)
-	w_sqrt <- sqrt(pmax(weights, 0))
 	centered_list <- lapply(x_list, function(x) x - mean_matrix)
-	weighted_centered <- lapply(seq_len(n), function(i) w_sqrt[i] * centered_list[[i]])
+	weighted_centered <- lapply(seq_len(n), function(i) weights[i] * centered_list[[i]])
 
 	W_cat <- do.call(cbind, weighted_centered)
 	C_cat <- do.call(cbind, centered_list)
@@ -576,11 +575,10 @@ mv_update_row_cov_fast <- function(x_list, mean_matrix, v_inv, weights,
 #' @return Updated column covariance matrix (p x p), positive definite.
 #' @noRd
 mv_update_col_cov_fast <- function(x_list, mean_matrix, u_inv, weights,
-                                   weights_sum, r, p) {
+                                    weights_sum, r, p) {
 	n <- length(x_list)
-	w_sqrt <- sqrt(pmax(weights, 0))
 	centered_list <- lapply(x_list, function(x) x - mean_matrix)
-	weighted_centered <- lapply(seq_len(n), function(i) w_sqrt[i] * centered_list[[i]])
+	weighted_centered <- lapply(seq_len(n), function(i) weights[i] * centered_list[[i]])
 
 	W_stack <- do.call(rbind, weighted_centered)
 	C_stack <- do.call(rbind, centered_list)
