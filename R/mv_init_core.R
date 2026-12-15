@@ -459,13 +459,6 @@ mv_parallel_worker_setup <- function() {
 		return(invisible(NULL))
 	}
 
-	# Ensure mclust namespace is available (for hcEEE, hclass, etc.)
-	if (!requireNamespace("mclust", quietly = TRUE)) {
-		stop("Package 'mclust' is required for parallel initialization but not available.")
-	}
-	# Load namespace to ensure functions are accessible
-	loadNamespace("mclust")
-
 	invisible(NULL)
 }
 

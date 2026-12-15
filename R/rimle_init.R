@@ -11,7 +11,7 @@
 #' @return List with corrected U_list and V_list.
 #' @noRd
 rimle_check_and_fix_eigenratio_init <- function(U_list, V_list, gamma,
-                                                 max_attempts = 100) {
+                                                  max_attempts = 100) {
 	g <- length(U_list)
 	if (g == 0) return(list(U = U_list, V = V_list))
 
@@ -65,12 +65,71 @@ rimle_check_and_fix_eigenratio_init <- function(U_list, V_list, gamma,
 	list(U = U_list, V = V_list)
 }
 
+#' Matrix-Normal Flip-Flop Covariance Initialization
+#'
+#' Performs the 20-iteration flip-flop loop to compute initial row and column
+#' covariances from a set of component data, followed by trace identifiability
+#' rescaling (tr(U) = r).
+#'
+#' @param component_data List of matrices belonging to this component.
+#' @param mean_matrix Component mean matrix.
+#' @param r Number of rows.
+#' @param p Number of columns.
+#' @return List with row_cov and col_cov matrices.
+#' @noRd
+rimle_init_cov_flipflop <- function(component_data, mean_matrix, r, p) {
+	row_cov <- matrix(0, r, r)
+	col_cov <- matrix(0, p, p)
+	n_comp <- length(component_data)
+	for (x in component_data) {
+		centered <- x - mean_matrix
+		row_cov <- row_cov + centered %*% t(centered)
+		col_cov <- col_cov + t(centered) %*% centered
+	}
+	row_cov <- row_cov / (p * n_comp)
+	col_cov <- col_cov / (r * n_comp)
+	row_cov <- make_spd(row_cov)
+	col_cov <- make_spd(col_cov)
+
+	for (iter in seq_len(20)) {
+		V_inv <- solve(col_cov)
+
+		row_cov_new <- matrix(0, r, r)
+		for (x in component_data) {
+			centered <- x - mean_matrix
+			row_cov_new <- row_cov_new + centered %*% V_inv %*% t(centered)
+		}
+		row_cov_new <- row_cov_new / (p * n_comp)
+		row_cov_new <- make_spd(row_cov_new)
+
+		U_inv <- solve(row_cov_new)
+
+		col_cov_new <- matrix(0, p, p)
+		for (x in component_data) {
+			centered <- x - mean_matrix
+			col_cov_new <- col_cov_new + t(centered) %*% U_inv %*% centered
+		}
+		col_cov_new <- col_cov_new / (r * n_comp)
+		col_cov_new <- make_spd(col_cov_new)
+
+		row_cov <- row_cov_new
+		col_cov <- col_cov_new
+	}
+
+	# Apply trace constraint tr(U) = r at the end
+	row_scale <- r / sum(diag(row_cov))
+	row_cov <- row_cov * row_scale
+	col_cov <- col_cov / row_scale
+	# Positive scaling preserves SPD, no make_spd needed
+
+	list(row_cov = row_cov, col_cov = col_cov)
+}
+
 #' Random Initialization for RIMLE
 #'
 #' Randomly partitions observations into G non-empty groups and computes
 #' initial parameters using matrix-normal flip-flop updates.
 #'
-#' @importFrom mclust hc hclass
 #' @param x_list List of matrices.
 #' @param g Number of components.
 #' @param pi_max Maximum noise proportion.
@@ -110,51 +169,9 @@ rimle_random_init <- function(x_list, g, pi_max = 0.5, gamma = 1000) {
 		mixing_proportions[component] <- length(component_index) / regular_n
 		mean_matrices[[component]] <- Reduce(`+`, component_data) / length(component_data)
 
-		row_cov <- matrix(0, r, r)
-		col_cov <- matrix(0, p, p)
-		for (x in component_data) {
-			centered <- x - mean_matrices[[component]]
-			row_cov <- row_cov + centered %*% t(centered)
-			col_cov <- col_cov + t(centered) %*% centered
-		}
-		row_cov <- row_cov / (p * length(component_data))
-		col_cov <- col_cov / (r * length(component_data))
-		row_cov <- make_spd(row_cov)
-		col_cov <- make_spd(col_cov)
-
-		for (iter in seq_len(20)) {
-			V_inv <- solve(col_cov)
-
-			row_cov_new <- matrix(0, r, r)
-			for (x in component_data) {
-				centered <- x - mean_matrices[[component]]
-				row_cov_new <- row_cov_new + centered %*% V_inv %*% t(centered)
-			}
-			row_cov_new <- row_cov_new / (p * length(component_data))
-			row_cov_new <- make_spd(row_cov_new)
-
-			U_inv <- solve(row_cov_new)
-
-			col_cov_new <- matrix(0, p, p)
-			for (x in component_data) {
-				centered <- x - mean_matrices[[component]]
-				col_cov_new <- col_cov_new + t(centered) %*% U_inv %*% centered
-			}
-			col_cov_new <- col_cov_new / (r * length(component_data))
-			col_cov_new <- make_spd(col_cov_new)
-
-			row_cov <- row_cov_new
-			col_cov <- col_cov_new
-		}
-
-		# Apply trace constraint tr(U) = r at the end
-		row_scale <- r / sum(diag(row_cov))
-		row_cov <- row_cov * row_scale
-		col_cov <- col_cov / row_scale
-		# Positive scaling preserves SPD, no make_spd needed
-
-		row_covariances[[component]] <- row_cov
-		col_covariances[[component]] <- col_cov
+		cov_result <- rimle_init_cov_flipflop(component_data, mean_matrices[[component]], r, p)
+		row_covariances[[component]] <- cov_result$row_cov
+		col_covariances[[component]] <- cov_result$col_cov
 	}
 
 	pi0 <- noise_size / n
@@ -311,51 +328,9 @@ rimle_hennig_coretto_init <- function(x_list, g, pi_max = 0.5, q = 3, gamma = 10
 		mixing_proportions[component] <- length(component_index) / n
 		mean_matrices[[component]] <- Reduce(`+`, component_data) / length(component_data)
 
-		row_cov <- matrix(0, r, r)
-		col_cov <- matrix(0, p, p)
-		for (x in component_data) {
-			centered <- x - mean_matrices[[component]]
-			row_cov <- row_cov + centered %*% t(centered)
-			col_cov <- col_cov + t(centered) %*% centered
-		}
-		row_cov <- row_cov / (p * length(component_data))
-		col_cov <- col_cov / (r * length(component_data))
-		row_cov <- make_spd(row_cov)
-		col_cov <- make_spd(col_cov)
-
-		for (iter in seq_len(20)) {
-			V_inv <- solve(col_cov)
-
-			row_cov_new <- matrix(0, r, r)
-			for (x in component_data) {
-				centered <- x - mean_matrices[[component]]
-				row_cov_new <- row_cov_new + centered %*% V_inv %*% t(centered)
-			}
-			row_cov_new <- row_cov_new / (p * length(component_data))
-			row_cov_new <- make_spd(row_cov_new)
-
-			U_inv <- solve(row_cov_new)
-
-			col_cov_new <- matrix(0, p, p)
-			for (x in component_data) {
-				centered <- x - mean_matrices[[component]]
-				col_cov_new <- col_cov_new + t(centered) %*% U_inv %*% centered
-			}
-			col_cov_new <- col_cov_new / (r * length(component_data))
-			col_cov_new <- make_spd(col_cov_new)
-
-			row_cov <- row_cov_new
-			col_cov <- col_cov_new
-		}
-
-		# Apply trace constraint tr(U) = r at the end
-		row_scale <- r / sum(diag(row_cov))
-		row_cov <- row_cov * row_scale
-		col_cov <- col_cov / row_scale
-		# Positive scaling preserves SPD, no make_spd needed
-
-		row_covariances[[component]] <- row_cov
-		col_covariances[[component]] <- col_cov
+		cov_result <- rimle_init_cov_flipflop(component_data, mean_matrices[[component]], r, p)
+		row_covariances[[component]] <- cov_result$row_cov
+		col_covariances[[component]] <- cov_result$col_cov
 	}
 
 	mixing_proportions <- mixing_proportions / sum(mixing_proportions) * (1 - pi0_init)
@@ -462,7 +437,7 @@ rimle_kmeans_init <- function(x_list, g, pi_max = 0.5, nstart = 10,
   row_covariances <- vector("list", g)
   col_covariances <- vector("list", g)
 
-  for (component in seq_len(g)) {
+	for (component in seq_len(g)) {
     component_index <- which(cluster_assignments == component)
     if (length(component_index) == 0) {
       component_index <- ((component - 1L) %% n) + 1L
@@ -472,51 +447,9 @@ rimle_kmeans_init <- function(x_list, g, pi_max = 0.5, nstart = 10,
     mixing_proportions[component] <- length(component_index) / n
     mean_matrices[[component]] <- Reduce(`+`, component_data) / length(component_data)
 
-    row_cov <- matrix(0, r, r)
-    col_cov <- matrix(0, p, p)
-    for (x in component_data) {
-      centered <- x - mean_matrices[[component]]
-      row_cov <- row_cov + centered %*% t(centered)
-      col_cov <- col_cov + t(centered) %*% centered
-    }
-    row_cov <- row_cov / (p * length(component_data))
-    col_cov <- col_cov / (r * length(component_data))
-    row_cov <- make_spd(row_cov)
-    col_cov <- make_spd(col_cov)
-
-    for (iter in seq_len(20)) {
-      V_inv <- solve(col_cov)
-
-      row_cov_new <- matrix(0, r, r)
-      for (x in component_data) {
-        centered <- x - mean_matrices[[component]]
-        row_cov_new <- row_cov_new + centered %*% V_inv %*% t(centered)
-      }
-      row_cov_new <- row_cov_new / (p * length(component_data))
-      row_cov_new <- make_spd(row_cov_new)
-
-      U_inv <- solve(row_cov_new)
-
-      col_cov_new <- matrix(0, p, p)
-      for (x in component_data) {
-        centered <- x - mean_matrices[[component]]
-        col_cov_new <- col_cov_new + t(centered) %*% U_inv %*% centered
-      }
-      col_cov_new <- col_cov_new / (r * length(component_data))
-      col_cov_new <- make_spd(col_cov_new)
-
-      row_cov <- row_cov_new
-      col_cov <- col_cov_new
-    }
-
-    # Apply trace constraint tr(U) = r at the end
-    row_scale <- r / sum(diag(row_cov))
-    row_cov <- row_cov * row_scale
-    col_cov <- col_cov / row_scale
-    # Positive scaling preserves SPD, no make_spd needed
-
-    row_covariances[[component]] <- row_cov
-    col_covariances[[component]] <- col_cov
+    cov_result <- rimle_init_cov_flipflop(component_data, mean_matrices[[component]], r, p)
+    row_covariances[[component]] <- cov_result$row_cov
+    col_covariances[[component]] <- cov_result$col_cov
   }
 
   pi0_init <- min(max(0, pi_max * 0.1), pi_max)

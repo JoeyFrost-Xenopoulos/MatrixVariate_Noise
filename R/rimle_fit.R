@@ -39,28 +39,14 @@ rimle_fit_impl <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 			params <- rimle_kmeans_init(x_list, g, pi_max = pi_max,
 			                            nstart = 1, use_parallel = use_parallel,
 			                            n_cores = n_cores, gamma = gamma)
-			if (is.null(params$pi0)) {
-				params$pi0 <- min(max(0.01, 1 - sum(params$pi)), pi_max)
-				remaining <- 1 - params$pi0
-				if (sum(params$pi) > 0) {
-					params$pi <- params$pi / sum(params$pi) * remaining
-				} else {
-					params$pi <- rep(remaining / g, g)
-				}
-			}
 		} else {
 			params <- rimle_hennig_coretto_init(x_list, g, pi_max = pi_max, q = q, gamma = gamma)
-			if (is.null(params$pi0)) {
-				params$pi0 <- min(max(0.01, 1 - sum(params$pi)), pi_max)
-				remaining <- 1 - params$pi0
-				if (sum(params$pi) > 0) {
-					params$pi <- params$pi / sum(params$pi) * remaining
-				} else {
-					params$pi <- rep(remaining / g, g)
-				}
-			}
 		}
 
+		# Ensure pi0 and pi are properly initialized and normalized
+		if (is.null(params$pi0)) {
+			params$pi0 <- min(max(0.01, 1 - sum(params$pi)), pi_max)
+		}
 		params$pi0 <- min(max(params$pi0, 0), pi_max)
 		params$pi <- pmax(params$pi, 0)
 		remaining <- 1 - params$pi0

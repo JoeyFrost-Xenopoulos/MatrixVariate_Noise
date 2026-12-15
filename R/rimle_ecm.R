@@ -1,28 +1,4 @@
-# #' Pseudo-Log-Likelihood
-# #'
-# #' Computes the total pseudo-log-likelihood (sum over observations, not average)
-# #' directly from the current parameter vector.
-# #'
-# #' @param x_list List of matrices.
-# #' @param params Current parameters.
-# #' @param g Number of Gaussian components.
-# #' @param k Noise constant density.
-# #' @return Numeric scalar: total log-likelihood (sum over all observations).
-# #' @noRd
-rimle_loglik <- function(x_list, params, g, k) {
-	n <- length(x_list)
-	ll <- numeric(n)
-	for (i in seq_len(n)) {
-		dens <- params$pi0 * k
-		for (comp in seq_len(g)) {
-			dens <- dens + params$pi[comp] *
-				rimle_mv_density(x_list[[i]], params$M[[comp]],
-						 params$U[[comp]], params$V[[comp]])
-		}
-		ll[i] <- log(max(dens, .Machine$double.xmin))
-	}
-	sum(ll)
-}
+
 
 #' Compute Global Kronecker Eigenratio
 #'
@@ -73,7 +49,6 @@ rimle_check_eigenratio_constraint <- function(params, g, gamma, tol = 1e-8) {
 #'
 #' @param params Current parameters (with U, V, Zg).
 #' @param g Number of Gaussian components.
-#' @param n Number of observations.
 #' @param r Number of rows.
 #' @param p Number of columns.
 #' @param gamma Eigenratio bound.
@@ -81,8 +56,8 @@ rimle_check_eigenratio_constraint <- function(params, g, gamma, tol = 1e-8) {
 #' @param tol Tolerance for eigenratio check.
 #' @return Updated params with constraints enforced.
 #' @noRd
-rimle_enforce_eigenratio_and_trace <- function(params, g, n, r, p, gamma,
-                                                max_attempts = 50, tol = 1e-8) {
+rimle_enforce_eigenratio_and_trace <- function(params, g, r, p, gamma,
+                                                 max_attempts = 50, tol = 1e-8) {
 	if (g <= 0) return(params)
 
 	Zg <- params$Zg[seq_len(g)]
@@ -161,41 +136,7 @@ rimle_enforce_eigenratio_and_trace <- function(params, g, n, r, p, gamma,
 	params
 }
 
-#' E-Step for RIMLE ECM Algorithm
-#'
-#' Computes pseudo-posterior probabilities z_g for all components including
-#' the improper noise component.
-#'
-#' @param x_list List of matrices.
-#' @param params Current parameters.
-#' @param g Number of Gaussian components.
-#' @param n Number of observations.
-#' @param k Noise constant density.
-#' @return Updated params with z and Zg.
-#' @noRd
-rimle_e_step <- function(x_list, params, g, n, k) {
-	log_density_gauss <- matrix(NA_real_, n, g)
-	for (comp in seq_len(g)) {
-		for (i in seq_len(n)) {
-			log_density_gauss[i, comp] <- log(params$pi[comp]) +
-				rimle_mv_log_density(x_list[[i]], params$M[[comp]],
-						     params$U[[comp]], params$V[[comp]])
-		}
-	}
 
-	log_density_noise <- log(params$pi0) + log(k)
-	log_density <- cbind(log_density_gauss, matrix(log_density_noise, n, 1))
-
-	z <- matrix(0, n, g + 1)
-	for (i in seq_len(n)) {
-		normalizer <- rimle_log_sum_exp(log_density[i, ])
-		z[i, ] <- exp(log_density[i, ] - normalizer)
-	}
-
-	params$z <- z
-	params$Zg <- colSums(z)
-	params
-}
 
 #' Update V Holding U Fixed (CM1 Inner Step)
 #'
@@ -473,7 +414,7 @@ rimle_cm1_step <- function(x_list, params, g, n, gamma,
 
   # Enforce both global eigenratio constraint and trace identifiability constraint
   # This replaces the old approach of trace rescaling + eigenvalue floor + message-only check
-  params <- rimle_enforce_eigenratio_and_trace(params, g, n, r, p, gamma)
+  params <- rimle_enforce_eigenratio_and_trace(params, g, r, p, gamma)
 
   params
 }
@@ -512,7 +453,7 @@ rimle_cm2_step <- function(x_list, params, g, n, k, pi_max) {
 			log_gauss_dens[i, comp] <- cp$const - 0.5 * trace_form
 		}
 	}
-	log_Zg <- log(pmax(Zg, .Machine$double.xmin))
+	Zg <- params$Zg[seq_len(g)]
 
 	# Unconstrained weights: pi_g = Zg/n, pi_0 = Z0/n
 	log_noise_unconstrained <- log(k) + log(pmax(Z0, .Machine$double.xmin)) - log(n)

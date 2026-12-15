@@ -212,25 +212,7 @@ rimle_mv_mahalanobis <- function(x, mean_matrix, row_cov, col_cov) {
 	mv_mahalanobis(x, mean_matrix, row_cov, col_cov)
 }
 
-#' Compute Q1 for Convergence Check
-#'
-#' @param x_list List of matrices.
-#' @param params Current parameters.
-#' @param g Number of Gaussian components.
-#' @param n Number of observations.
-#' @return Q1 value.
-#' @noRd
-rimle_compute_q1 <- function(x_list, params, g, n) {
-	total <- 0
-	for (comp in seq_len(g)) {
-		for (i in seq_len(n)) {
-			total <- total + params$z[i, comp] *
-				rimle_mv_log_density(x_list[[i]], params$M[[comp]],
-						     params$U[[comp]], params$V[[comp]])
-		}
-	}
-	total
-}
+
 
 #' Precompute Component Data for Fast E-Step and CM1
 #'
