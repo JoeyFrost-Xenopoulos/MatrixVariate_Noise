@@ -416,7 +416,12 @@ rimle_cm2_step <- function(x_list, params, g, n, k, pi_max) {
 	} else {
 		omega_star <- rimle_compute_omega_star(x_list, params, g, n, k, Z0, pi_max)
 		params$pi0 <- omega_star
-		params$pi <- (1 - omega_star) / (n - Z0) * Zg[seq_len(g)]
+		denom <- n - Z0
+		if (denom < 1e-12) {
+			params$pi <- rep(0, g)
+		} else {
+			params$pi <- (1 - omega_star) / denom * Zg[seq_len(g)]
+		}
 	}
 
 	params$pi0 <- max(0, params$pi0)
