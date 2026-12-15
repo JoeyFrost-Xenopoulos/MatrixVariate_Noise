@@ -70,7 +70,13 @@ rimle_fit_impl <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 			params$pi <- rep(remaining / g, g)
 		}
 
-		rimle_check_eigenratio_constraint(params, g, gamma)
+		check <- rimle_check_eigenratio_constraint(params, g, gamma)
+		if (check$violated) {
+			message(sprintf(
+				"Initial eigenratio constraint violated: global_ratio = %.17g, gamma = %.17g",
+				check$ratio, gamma
+			))
+		}
 
 		r <- nrow(x_list[[1]])
 		p <- ncol(x_list[[1]])

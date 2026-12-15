@@ -24,43 +24,141 @@ rimle_loglik <- function(x_list, params, g, k) {
 	sum(ll)
 }
 
-#' Validate Global Kronecker Eigenratio Constraint
+#' Compute Global Kronecker Eigenratio
 #'
-#' Checks whether the global eigenratio constraint
-#' max_g λ_max(V_g)/λ_max(U_g) / min_g λ_min(V_g)/λ_min(U_g) ≤ γ
-#' is satisfied. Emits a warning if violated.
+#' Computes the global eigenratio across all components:
+#' max_g(lambda_max(U_g) * lambda_max(V_g)) / min_g(lambda_min(U_g) * lambda_min(V_g))
 #'
 #' @param params Current parameters.
 #' @param g Number of Gaussian components.
-#' @param gamma Eigenratio bound.
-#' @return Invisible NULL.
+#' @return Numeric scalar: global eigenratio (Inf if g <= 0).
 #' @noRd
-rimle_check_eigenratio_constraint <- function(params, g, gamma) {
-	if (g <= 0) return(invisible(NULL))
+rimle_compute_global_eigenratio <- function(params, g) {
+	if (g <= 0) return(Inf)
 
 	all_products <- numeric(0)
-	global_ratio <- Inf
 	for (comp in seq_len(g)) {
 		u_eigs <- pmax(eigen(params$U[[comp]], symmetric = TRUE, only.values = TRUE)$values, 1e-10)
 		v_eigs <- pmax(eigen(params$V[[comp]], symmetric = TRUE, only.values = TRUE)$values, 1e-10)
 		all_products <- c(all_products, as.numeric(outer(u_eigs, v_eigs)))
 	}
-	if (length(all_products) > 0) {
-		global_ratio <- max(all_products, na.rm = TRUE) / min(all_products, na.rm = TRUE)
-	}
-	tol <- 1e-8
+	if (length(all_products) == 0) return(Inf)
+	max(all_products, na.rm = TRUE) / min(all_products, na.rm = TRUE)
+}
 
-	if (!is.finite(global_ratio) ||
-		global_ratio > gamma * (1 + tol)) {
-		message(sprintf(
-			"global_ratio = %.17g, gamma = %.17g, excess = %.3e",
-			global_ratio,
-			gamma,
-			global_ratio - gamma
-		))
+#' Validate Global Kronecker Eigenratio Constraint
+#'
+#' Checks whether the global eigenratio constraint is satisfied.
+#' Returns the ratio and a flag indicating violation.
+#'
+#' @param params Current parameters.
+#' @param g Number of Gaussian components.
+#' @param gamma Eigenratio bound.
+#' @param tol Tolerance for violation check (default 1e-8).
+#' @return List with elements `ratio` (global eigenratio) and `violated` (logical).
+#' @noRd
+rimle_check_eigenratio_constraint <- function(params, g, gamma, tol = 1e-8) {
+	ratio <- rimle_compute_global_eigenratio(params, g)
+	violated <- !is.finite(ratio) || ratio > gamma * (1 + tol)
+	list(ratio = ratio, violated = violated)
+}
+
+#' Enforce Eigenratio Constraint and Trace Identifiability
+#'
+#' Iteratively enforces the global Kronecker eigenratio constraint
+#' max_g(lambda_max(U_g)*lambda_max(V_g)) / min_g(lambda_min(U_g)*lambda_min(V_g)) <= gamma
+#' and the trace identifiability constraint tr(U_g) = r for all components.
+#' Uses eigenvalue shrinkage (rimle_compute_m_star, rimle_shrinkage) and
+#' trace rescaling, repeating until both constraints are satisfied.
+#'
+#' @param params Current parameters (with U, V, Zg).
+#' @param g Number of Gaussian components.
+#' @param n Number of observations.
+#' @param r Number of rows.
+#' @param p Number of columns.
+#' @param gamma Eigenratio bound.
+#' @param max_attempts Maximum enforcement iterations.
+#' @param tol Tolerance for eigenratio check.
+#' @return Updated params with constraints enforced.
+#' @noRd
+rimle_enforce_eigenratio_and_trace <- function(params, g, n, r, p, gamma,
+                                                max_attempts = 50, tol = 1e-8) {
+	if (g <= 0) return(params)
+
+	Zg <- params$Zg[seq_len(g)]
+
+	for (attempt in seq_len(max_attempts)) {
+		# Check global eigenratio
+		check <- rimle_check_eigenratio_constraint(params, g, gamma, tol)
+		if (!check$violated) break
+
+		# Compute conditional bounds using current extreme eigenvalues
+		all_u_eigs <- pmax(unlist(lapply(params$U, function(U) {
+			eigen(U, symmetric = TRUE, only.values = TRUE)$values
+		})), 1e-10)
+		all_v_eigs <- pmax(unlist(lapply(params$V, function(V) {
+			eigen(V, symmetric = TRUE, only.values = TRUE)$values
+		})), 1e-10)
+
+		u_max <- max(all_u_eigs, na.rm = TRUE)
+		u_min <- min(all_u_eigs, na.rm = TRUE)
+		v_max <- max(all_v_eigs, na.rm = TRUE)
+		v_min <- min(all_v_eigs, na.rm = TRUE)
+
+		# Shrink V first (conditional on fixed U)
+		gamma_V <- gamma * u_min / u_max
+		v_eig_values_list <- lapply(params$V, function(V) {
+			eigen(V, symmetric = TRUE, only.values = TRUE)$values
+		})
+		m_star_v <- rimle_compute_m_star(v_eig_values_list, Zg, gamma_V)
+		for (comp in seq_len(g)) {
+			eig <- eigen(params$V[[comp]], symmetric = TRUE)
+			sh <- rimle_shrinkage(eig$values, m_star_v, gamma_V)
+			params$V[[comp]] <- eig$vectors %*% diag(sh) %*% t(eig$vectors)
+		}
+
+		# Shrink U (conditional on fixed V)
+		all_v_eigs <- pmax(unlist(lapply(params$V, function(V) {
+			eigen(V, symmetric = TRUE, only.values = TRUE)$values
+		})), 1e-10)
+		v_max <- max(all_v_eigs, na.rm = TRUE)
+		v_min <- min(all_v_eigs, na.rm = TRUE)
+		gamma_U <- gamma * v_min / v_max
+
+		u_eig_values_list <- lapply(params$U, function(U) {
+			eigen(U, symmetric = TRUE, only.values = TRUE)$values
+		})
+		m_star_u <- rimle_compute_m_star(u_eig_values_list, Zg, gamma_U)
+		for (comp in seq_len(g)) {
+			eig <- eigen(params$U[[comp]], symmetric = TRUE)
+			sh <- rimle_shrinkage(eig$values, m_star_u, gamma_U)
+			params$U[[comp]] <- eig$vectors %*% diag(sh) %*% t(eig$vectors)
+		}
+
+		# Re-apply trace constraint tr(U_g) = r after shrinkage
+		# This preserves V_g ⊗ U_g while enforcing identifiability
+		for (comp in seq_len(g)) {
+			row_scale <- r / sum(diag(params$U[[comp]]))
+			params$U[[comp]] <- params$U[[comp]] * row_scale
+			params$V[[comp]] <- params$V[[comp]] / row_scale
+
+			# Ensure SPD after rescaling (positive scaling preserves SPD,
+			# but numerical issues may require make_spd)
+			params$U[[comp]] <- make_spd(params$U[[comp]])
+			params$V[[comp]] <- make_spd(params$V[[comp]])
+		}
 	}
 
-	invisible(NULL)
+	# Final trace enforcement (in case loop exited early or max_attempts reached)
+	for (comp in seq_len(g)) {
+		row_scale <- r / sum(diag(params$U[[comp]]))
+		params$U[[comp]] <- params$U[[comp]] * row_scale
+		params$V[[comp]] <- params$V[[comp]] / row_scale
+		params$U[[comp]] <- make_spd(params$U[[comp]])
+		params$V[[comp]] <- make_spd(params$V[[comp]])
+	}
+
+	params
 }
 
 #' E-Step for RIMLE ECM Algorithm
@@ -373,23 +471,9 @@ rimle_cm1_step <- function(x_list, params, g, n, gamma,
     prev_Q <- current_Q
   }
 
-  for (comp in seq_len(g)) {
-    row_scale <- r / sum(diag(params$U[[comp]]))
-    U_new <- params$U[[comp]] * row_scale
-    V_new <- params$V[[comp]] / row_scale
-
-    U_eigs <- eigen(U_new, symmetric = TRUE)
-    U_eigs$values <- pmax(U_eigs$values, 1e-10)
-    params$U[[comp]] <- U_eigs$vectors %*%
-      diag(U_eigs$values) %*% t(U_eigs$vectors)
-
-    V_eigs <- eigen(V_new, symmetric = TRUE)
-    V_eigs$values <- pmax(V_eigs$values, 1e-10)
-    params$V[[comp]] <- V_eigs$vectors %*%
-      diag(V_eigs$values) %*% t(V_eigs$vectors)
-  }
-
-  rimle_check_eigenratio_constraint(params, g, gamma)
+  # Enforce both global eigenratio constraint and trace identifiability constraint
+  # This replaces the old approach of trace rescaling + eigenvalue floor + message-only check
+  params <- rimle_enforce_eigenratio_and_trace(params, g, n, r, p, gamma)
 
   params
 }
