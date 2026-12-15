@@ -160,11 +160,12 @@ mv_initialization_loglik <- function(params, x_list, g) {
 #'   parallel (future / multisession workers). FALSE is the sequential
 #'   fallback used for debugging.
 #' @param n_cores Integer: number of parallel workers (NULL = auto).
+#' @param seed Integer: random seed for reproducible initialization (NULL = no seed).
 #'
 #' @return A list containing initial parameters.
 #' @noRd
 mv_mixture_kmeans_init <- function(x_list, g, nstart = 10,
-                                    use_parallel = FALSE, n_cores = NULL) {
+                                     use_parallel = FALSE, n_cores = NULL, seed = NULL) {
 	x_list <- mv_validate_x_list(x_list)
 	n <- length(x_list)
 
@@ -198,6 +199,7 @@ mv_mixture_kmeans_init <- function(x_list, g, nstart = 10,
 		use_parallel = use_parallel,
 		n_cores = n_cores,
 		requested = "restart",
+		seed = seed,
 		n_tasks = nstart
 	)
 
@@ -232,18 +234,20 @@ mv_mixture_kmeans_init <- function(x_list, g, nstart = 10,
 #' Dispatch Initialization Scheme
 #'
 #' Selects and runs the appropriate initialization method.
+#' Currently only k-means++ initialization is supported.
 #'
 #' @param x_list Validated list of matrices.
 #' @param g Number of components.
 #' @param nstart Number of k-means restarts.
 #' @param use_parallel Logical: enable parallel nstart restarts for kmeans init.
 #' @param n_cores Integer: number of parallel workers (NULL = auto).
+#' @param seed Integer: random seed for reproducible initialization (NULL = no seed).
 #' @return Initial parameter list (pi, M, U, V, cluster).
 #' @noRd
 mv_init_dispatch <- function(x_list, g, nstart = 10,
-                             use_parallel = FALSE, n_cores = NULL) {
+                             use_parallel = FALSE, n_cores = NULL, seed = NULL) {
 	mv_mixture_kmeans_init(x_list, g = g, nstart = nstart,
-	                       use_parallel = use_parallel, n_cores = n_cores)
+	                       use_parallel = use_parallel, n_cores = n_cores, seed = seed)
 }
 
 #' Resolve Parallel Configuration

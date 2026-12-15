@@ -120,7 +120,10 @@ rimle_init_cov_flipflop <- function(component_data, mean_matrix, r, p) {
 	row_scale <- r / sum(diag(row_cov))
 	row_cov <- row_cov * row_scale
 	col_cov <- col_cov / row_scale
-	# Positive scaling preserves SPD, no make_spd needed
+	# Ensure SPD after rescaling (positive scaling preserves SPD,
+	# but numerical issues may require make_spd)
+	row_cov <- make_spd(row_cov)
+	col_cov <- make_spd(col_cov)
 
 	list(row_cov = row_cov, col_cov = col_cov)
 }
@@ -368,11 +371,12 @@ rimle_hennig_coretto_init <- function(x_list, g, pi_max = 0.5, q = 3, gamma = 10
 #' @param use_parallel Logical: enable parallel nstart restarts for kmeans init.
 #' @param n_cores Integer: number of parallel workers (NULL = auto).
 #' @param gamma Eigenratio bound for constraint enforcement.
+#' @param seed Integer: random seed for reproducible initialization (NULL = no seed).
 #' @return Initial parameter list with noise.
 #' @noRd
 rimle_kmeans_init <- function(x_list, g, pi_max = 0.5, nstart = 10,
                               use_parallel = FALSE, n_cores = NULL,
-                              gamma = 1000) {
+                              gamma = 1000, seed = NULL) {
   x_list <- rimle_validate_x_list(x_list)
   n <- length(x_list)
   r <- nrow(x_list[[1]])
@@ -407,6 +411,7 @@ rimle_kmeans_init <- function(x_list, g, pi_max = 0.5, nstart = 10,
     use_parallel = use_parallel,
     n_cores = n_cores,
     requested = "restart",
+    seed = seed,
     n_tasks = nstart
   )
 

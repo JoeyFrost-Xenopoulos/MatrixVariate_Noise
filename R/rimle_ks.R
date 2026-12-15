@@ -17,6 +17,7 @@
 #' @param verbose Logical.
 #' @param use_parallel Logical.
 #' @param n_cores Number of parallel workers.
+#' @param seed Integer: random seed for reproducible initialization (NULL = no seed).
 #' @return Fitted RIMLE model with k_selection diagnostics.
 #' @noRd
 rimle_select_k <- function(x_list, g, pi_max = 0.5, gamma = 1000,
@@ -24,7 +25,7 @@ rimle_select_k <- function(x_list, g, pi_max = 0.5, gamma = 1000,
 			   init = c("random", "hennig-coretto", "kmeans"),
 			   nstart = 10, q = 3, k_grid = NULL,
 			   verbose = FALSE, use_parallel = FALSE,
-			   n_cores = NULL) {
+			   n_cores = NULL, seed = NULL) {
 	init <- match.arg(init)
 	x_list <- rimle_validate_x_list(x_list)
 	n <- length(x_list)
@@ -70,7 +71,7 @@ rimle_select_k <- function(x_list, g, pi_max = 0.5, gamma = 1000,
 					       init = init, nstart = nstart, q = q_current,
 					       use_parallel = use_parallel && !grid_config$active,
 					       n_cores = n_cores,
-					       verbose = FALSE),
+					       verbose = FALSE, seed = seed),
 				error = function(e) {
 					if (verbose) cat("fit failed\n")
 					NULL

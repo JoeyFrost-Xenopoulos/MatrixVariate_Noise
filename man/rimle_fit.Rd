@@ -19,7 +19,8 @@ rimle_fit(
   k_grid = NULL,
   verbose = FALSE,
   use_parallel = FALSE,
-  n_cores = NULL
+  n_cores = NULL,
+  seed = NULL
 )
 }
 \arguments{

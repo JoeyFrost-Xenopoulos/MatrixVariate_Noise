@@ -118,16 +118,7 @@ rimle_compute_omega_star <- function(x_list, params, g, n, k, Z0, pi_max) {
   comps <- rimle_precompute_components(params, g, r, p)
 
   # Precompute n x g matrix of LOG-GAUSSIAN densities ONCE
-  log_gauss_dens <- matrix(0, n, g)
-  for (comp in seq_len(g)) {
-    cp <- comps[[comp]]
-    for (i in seq_len(n)) {
-      centered <- x_list[[i]] - cp$M
-      U_inv_c <- backsolve(cp$U_chol, forwardsolve(t(cp$U_chol), centered))
-      trace_form <- sum(U_inv_c * (centered %*% cp$V_inv))
-      log_gauss_dens[i, comp] <- cp$const - 0.5 * trace_form
-    }
-  }
+  log_gauss_dens <- rimle_compute_log_gauss_dens(x_list, comps, g, n)
   Zg <- params$Zg[seq_len(g)]
   log_Zg <- log(pmax(Zg, .Machine$double.xmin))
 
@@ -257,6 +248,31 @@ rimle_precompute_components <- function(params, g, r, p) {
 		)
 	}
 	comps
+}
+
+#' Compute Log-Gaussian Densities for All Observations and Components
+#'
+#' Computes the n x g matrix of log-Gaussian densities (without mixing proportions)
+#' using precomputed component data. Shared between CM2 step and omega* computation.
+#'
+#' @param x_list List of matrices.
+#' @param comps Precomputed component data from rimle_precompute_components.
+#' @param g Number of Gaussian components.
+#' @param n Number of observations.
+#' @return Matrix (n x g) of log-Gaussian densities.
+#' @noRd
+rimle_compute_log_gauss_dens <- function(x_list, comps, g, n) {
+	log_gauss_dens <- matrix(0, n, g)
+	for (comp in seq_len(g)) {
+		cp <- comps[[comp]]
+		for (i in seq_len(n)) {
+			centered <- x_list[[i]] - cp$M
+			U_inv_c <- backsolve(cp$U_chol, forwardsolve(t(cp$U_chol), centered))
+			trace_form <- sum(U_inv_c * (centered %*% cp$V_inv))
+			log_gauss_dens[i, comp] <- cp$const - 0.5 * trace_form
+		}
+	}
+	log_gauss_dens
 }
 
 #' Fast E-Step Using Precomputed Components

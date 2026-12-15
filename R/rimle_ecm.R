@@ -124,13 +124,66 @@ rimle_enforce_eigenratio_and_trace <- function(params, g, r, p, gamma,
 		}
 	}
 
-	# Final trace enforcement (in case loop exited early or max_attempts reached)
+	# Final trace enforcement with eigenratio re-check
+	# The loop may exit due to max_attempts, so enforce trace and verify
 	for (comp in seq_len(g)) {
 		row_scale <- r / sum(diag(params$U[[comp]]))
 		params$U[[comp]] <- params$U[[comp]] * row_scale
 		params$V[[comp]] <- params$V[[comp]] / row_scale
 		params$U[[comp]] <- make_spd(params$U[[comp]])
 		params$V[[comp]] <- make_spd(params$V[[comp]])
+	}
+
+	# Final eigenratio check - if violated, do one more shrink round
+	check <- rimle_check_eigenratio_constraint(params, g, gamma, tol)
+	if (check$violated) {
+		# One more pass of shrinkage with current extreme eigenvalues
+		all_u_eigs <- pmax(unlist(lapply(params$U, function(U) {
+			eigen(U, symmetric = TRUE, only.values = TRUE)$values
+		})), 1e-10)
+		all_v_eigs <- pmax(unlist(lapply(params$V, function(V) {
+			eigen(V, symmetric = TRUE, only.values = TRUE)$values
+		})), 1e-10)
+
+		u_max <- max(all_u_eigs, na.rm = TRUE)
+		u_min <- min(all_u_eigs, na.rm = TRUE)
+		gamma_V <- gamma * u_min / u_max
+
+		v_eig_values_list <- lapply(params$V, function(V) {
+			eigen(V, symmetric = TRUE, only.values = TRUE)$values
+		})
+		m_star_v <- rimle_compute_m_star(v_eig_values_list, Zg, gamma_V)
+		for (comp in seq_len(g)) {
+			eig <- eigen(params$V[[comp]], symmetric = TRUE)
+			sh <- rimle_shrinkage(eig$values, m_star_v, gamma_V)
+			params$V[[comp]] <- eig$vectors %*% diag(sh) %*% t(eig$vectors)
+		}
+
+		all_v_eigs <- pmax(unlist(lapply(params$V, function(V) {
+			eigen(V, symmetric = TRUE, only.values = TRUE)$values
+		})), 1e-10)
+		v_max <- max(all_v_eigs, na.rm = TRUE)
+		v_min <- min(all_v_eigs, na.rm = TRUE)
+		gamma_U <- gamma * v_min / v_max
+
+		u_eig_values_list <- lapply(params$U, function(U) {
+			eigen(U, symmetric = TRUE, only.values = TRUE)$values
+		})
+		m_star_u <- rimle_compute_m_star(u_eig_values_list, Zg, gamma_U)
+		for (comp in seq_len(g)) {
+			eig <- eigen(params$U[[comp]], symmetric = TRUE)
+			sh <- rimle_shrinkage(eig$values, m_star_u, gamma_U)
+			params$U[[comp]] <- eig$vectors %*% diag(sh) %*% t(eig$vectors)
+		}
+
+		# Re-apply trace constraint after final shrinkage
+		for (comp in seq_len(g)) {
+			row_scale <- r / sum(diag(params$U[[comp]]))
+			params$U[[comp]] <- params$U[[comp]] * row_scale
+			params$V[[comp]] <- params$V[[comp]] / row_scale
+			params$U[[comp]] <- make_spd(params$U[[comp]])
+			params$V[[comp]] <- make_spd(params$V[[comp]])
+		}
 	}
 
 	params
@@ -443,16 +496,7 @@ rimle_cm2_step <- function(x_list, params, g, n, k, pi_max) {
 	p <- ncol(x_list[[1]])
 	comps <- rimle_precompute_components(params, g, r, p)
 
-	log_gauss_dens <- matrix(0, n, g)
-	for (comp in seq_len(g)) {
-		cp <- comps[[comp]]
-		for (i in seq_len(n)) {
-			centered <- x_list[[i]] - cp$M
-			U_inv_c <- backsolve(cp$U_chol, forwardsolve(t(cp$U_chol), centered))
-			trace_form <- sum(U_inv_c * (centered %*% cp$V_inv))
-			log_gauss_dens[i, comp] <- cp$const - 0.5 * trace_form
-		}
-	}
+	log_gauss_dens <- rimle_compute_log_gauss_dens(x_list, comps, g, n)
 	Zg <- params$Zg[seq_len(g)]
 
 	# Unconstrained weights: pi_g = Zg/n, pi_0 = Z0/n

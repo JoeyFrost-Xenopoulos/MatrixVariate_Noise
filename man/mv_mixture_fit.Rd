@@ -10,10 +10,10 @@ mv_mixture_fit(
   max_iter = 100,
   tol = 1e-06,
   nstart = 10,
-  init = "kmeans",
   verbose = FALSE,
   use_parallel = FALSE,
-  n_cores = NULL
+  n_cores = NULL,
+  seed = NULL
 )
 }
 \arguments{
@@ -25,9 +25,7 @@ mv_mixture_fit(
 
 \item{tol}{Numeric: convergence tolerance for log-likelihood (default: 1e-6)}
 
-\item{nstart}{Integer: number of k-means restarts for initialization (default: 10). Ignored unless \code{init = "kmeans"}.}
-
-\item{init}{Character: initialization scheme. \code{"kmeans"} (default).}
+\item{nstart}{Integer: number of k-means restarts for initialization (default: 10)}
 
 \item{verbose}{Logical: print iteration progress (default: FALSE)}
 
@@ -35,6 +33,8 @@ mv_mixture_fit(
 parallel via the \strong{future} package. \code{FALSE} (default) runs sequentially.}
 
 \item{n_cores}{Integer: number of parallel workers (NULL = auto).}
+
+\item{seed}{Integer: random seed for reproducible initialization (NULL = no seed).}
 }
 \value{
 A list containing:

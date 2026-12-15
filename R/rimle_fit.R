@@ -13,13 +13,14 @@
 #' @param nstart Number of random restarts.
 #' @param q Nearest neighbor order for Hennig-Coretto initialization.
 #' @param verbose Logical.
+#' @param seed Integer: random seed for reproducible initialization (NULL = no seed).
 #' @return Parameter list without class.
 #' @noRd
 rimle_fit_impl <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 			   max_iter = 100, tol = 1e-6,
 			   init = c("random", "hennig-coretto", "kmeans"),
 			   nstart = 10, q = 3, use_parallel = FALSE, n_cores = NULL,
-			   verbose = FALSE) {
+			   verbose = FALSE, seed = NULL) {
 	init <- match.arg(init)
 	x_list <- rimle_validate_x_list(x_list)
 	n <- length(x_list)
@@ -38,7 +39,7 @@ rimle_fit_impl <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 		} else if (init == "kmeans") {
 			params <- rimle_kmeans_init(x_list, g, pi_max = pi_max,
 			                            nstart = 1, use_parallel = use_parallel,
-			                            n_cores = n_cores, gamma = gamma)
+			                            n_cores = n_cores, gamma = gamma, seed = seed)
 		} else {
 			params <- rimle_hennig_coretto_init(x_list, g, pi_max = pi_max, q = q, gamma = gamma)
 		}
@@ -163,7 +164,7 @@ rimle_fit <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 		      init = c("random", "hennig-coretto", "kmeans"),
 		      nstart = 10, q = 3, estimate_k = FALSE,
 		      k_grid = NULL, verbose = FALSE,
-		      use_parallel = FALSE, n_cores = NULL) {
+		      use_parallel = FALSE, n_cores = NULL, seed = NULL) {
 	init <- match.arg(init)
 	x_list <- rimle_validate_x_list(x_list)
 	n <- length(x_list)
@@ -188,7 +189,7 @@ rimle_fit <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 				      max_iter = max_iter, tol = tol,
 				      init = init, nstart = nstart, q = q,
 				      k_grid = k_grid, verbose = verbose,
-				      use_parallel = use_parallel, n_cores = n_cores))
+				      use_parallel = use_parallel, n_cores = n_cores, seed = seed))
 	}
 
 	if (!is.numeric(k) || length(k) != 1 || k <= 0) {
@@ -207,7 +208,7 @@ rimle_fit <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 				 max_iter = max_iter, tol = tol,
 				 init = init, nstart = nstart, q = q,
 				 use_parallel = use_parallel, n_cores = n_cores,
-				 verbose = verbose)
+				 verbose = verbose, seed = seed)
 
 	structure(params, class = "rimle_fit")
 }
