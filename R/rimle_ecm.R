@@ -481,9 +481,11 @@ rimle_cm1_step <- function(x_list, params, g, n, gamma,
 #' CM2 Step: Update Mixing Proportions
 #'
 #' Updates pi_0 and pi_g subject to the noise proportion constraint.
+#' Evaluates the constraint using updated Gaussian parameters (from CM1)
+#' and unconstrained weights from the previous E-step.
 #'
 #' @param x_list List of matrices.
-#' @param params Current parameters.
+#' @param params Current parameters (with updated M, U, V from CM1, and Zg from previous E-step).
 #' @param g Number of Gaussian components.
 #' @param n Number of observations.
 #' @param k Noise constant.
@@ -491,12 +493,37 @@ rimle_cm1_step <- function(x_list, params, g, n, gamma,
 #' @return Updated params with pi.
 #' @noRd
 rimle_cm2_step <- function(x_list, params, g, n, k, pi_max) {
-	Zg <- params$Zg
-	Z0 <- Zg[g + 1]
+	Zg <- params$Zg[seq_len(g)]
+	Z0 <- params$Zg[g + 1]
 
-	if (Z0 <= n * pi_max + 1e-8) {
+	# Evaluate noise constraint with updated Gaussian params (M, U, V from CM1)
+	# and unconstrained weights Zg/n from previous E-step
+	r <- nrow(x_list[[1]])
+	p <- ncol(x_list[[1]])
+	comps <- rimle_precompute_components(params, g, r, p)
+
+	log_gauss_dens <- matrix(0, n, g)
+	for (comp in seq_len(g)) {
+		cp <- comps[[comp]]
+		for (i in seq_len(n)) {
+			centered <- x_list[[i]] - cp$M
+			U_inv_c <- backsolve(cp$U_chol, forwardsolve(t(cp$U_chol), centered))
+			trace_form <- sum(U_inv_c * (centered %*% cp$V_inv))
+			log_gauss_dens[i, comp] <- cp$const - 0.5 * trace_form
+		}
+	}
+	log_Zg <- log(pmax(Zg, .Machine$double.xmin))
+
+	# Unconstrained weights: pi_g = Zg/n, pi_0 = Z0/n
+	log_noise_unconstrained <- log(k) + log(pmax(Z0, .Machine$double.xmin)) - log(n)
+	log_gauss_unconstrained <- log_gauss_dens + log(outer(rep(1, n), Zg / n))
+	log_denom_unconstrained <- apply(cbind(log_noise_unconstrained, log_gauss_unconstrained), 1, rimle_log_sum_exp)
+	z0_unconstrained <- exp(log_noise_unconstrained - log_denom_unconstrained)
+	sum_z0_unconstrained <- sum(z0_unconstrained[is.finite(log_denom_unconstrained)])
+
+	if (sum_z0_unconstrained <= n * pi_max + 1e-12) {
 		params$pi0 <- Z0 / n
-		params$pi <- Zg[seq_len(g)] / n
+		params$pi <- Zg / n
 	} else {
 		omega_star <- rimle_compute_omega_star(x_list, params, g, n, k, Z0, pi_max)
 		params$pi0 <- omega_star
@@ -504,18 +531,15 @@ rimle_cm2_step <- function(x_list, params, g, n, k, pi_max) {
 		if (denom < 1e-12) {
 			params$pi <- rep(0, g)
 		} else {
-			params$pi <- (1 - omega_star) / denom * Zg[seq_len(g)]
+			params$pi <- (1 - omega_star) / denom * Zg
 		}
 	}
 
+	# No need for final normalization - formulas guarantee sum = 1:
+	# Unconstrained: Z0/n + sum(Zg)/n = 1
+	# Constrained: omega_star + (1-omega_star)/(n-Z0) * sum(Zg) = 1
 	params$pi0 <- max(0, params$pi0)
 	params$pi <- pmax(0, params$pi)
-
-	total_pi <- params$pi0 + sum(params$pi)
-	if (total_pi > 0) {
-		params$pi0 <- params$pi0 / total_pi
-		params$pi <- params$pi / total_pi
-	}
 
 	params
 }
