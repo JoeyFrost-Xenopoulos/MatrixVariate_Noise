@@ -635,11 +635,63 @@ If necessary, the covariance factors are regularized using the same eigenvalue-s
 
 When automatic $k$-selection is enabled (`estimate_k = TRUE`) and the Hennig--Coretto initialization fails for all candidates on the $k$-grid because the global eigenratio constraint is violated, the implementation automatically increases $q$ by 1 and repeats the entire $k$-grid search. This retry continues until at least one $k$-candidate yields a valid fit, or until $q$ reaches its maximum allowed value $n-1$. If no valid fit is found after exhausting all $q$ values, the algorithm stops with an error.
 
-# Kolmogorov-Smirnov
+# Automatic $k$ Selection Scheme
 
-# Detecting K
+Because the noise constant $k > 0$ is a fixed tuning parameter rather than an estimated model parameter, choosing an appropriate value is essential for balancing cluster discovery against outlier rejection[cite: 8, 10]. To automate this choice, we evaluate a grid of candidate values and select the one that minimizes a Kolmogorov--Smirnov (KS) goodness-of-fit statistic calculated on the observations assigned to Gaussian components[cite: 8].
 
-# Simulations
+## Candidate grid construction
+
+When a user does not specify a custom grid, a default candidate set of $30$ logarithmically spaced values is constructed from the total matrix dimension $d = rc$[cite: 8]. The center of the grid on the $\log_{10}$ scale is set to
+$$
+c_{\log} = -0.75\,d,
+$$
+and the half-width is
+$$
+w = \max\left(6,\, \lceil d/2 \rceil\right).
+$$
+The lower and upper $\log_{10}$ bounds are given by
+$$
+\ell_{\log} = \max\left(\log_{10}(\epsilon_{\min}),\, c_{\log} - w\right), \qquad u_{\log} = c_{\log} + w,
+$$
+where $\epsilon_{\min}$ is the smallest positive double-precision number[cite: 8]. Exponentiating $30$ equally spaced points on $[\ell_{\log}, u_{\log}]$ yields the candidate grid $\mathcal{K} = \{k_1, \dots, k_{30}\}$[cite: 8]. Any non-finite or non-positive values are removed, and if fewer than two candidates remain, the grid defaults to $30$ logarithmically spaced values over $[10^{-16}, 10^{-1}]$[cite: 8].
+
+## Candidate evaluation
+
+For each candidate $k_m \in \mathcal{K}$, the selection procedure performs the following steps:
+
+1. Fit the matrix-variate RIMLE model to the full sample $\{\mathbf{X}_1, \dots, \mathbf{X}_n\}$ using $G$ Gaussian components, noise constant $k_m$, maximum noise proportion $\pi_{\max}$, eigenratio bound $\gamma$, and the chosen initialization scheme. If fitting fails, assign $D(k_m) = \infty$.
+2. Retain the observations assigned to Gaussian components rather than noise:
+   $$
+   \mathcal{R}(k_m) = \left\{ i \in \{1,\dots,n\} : G(\mathbf{X}_i; \hat{\theta}(k_m)) > 0 \right\}, \qquad n_{\text{used}} = |\mathcal{R}(k_m)|.
+   $$
+   If $n_{\text{used}} \le G$, there are too few retained observations to refit a $G$-component mixture, so assign $D(k_m) = \infty$.
+3. Fit an ordinary (noise-free) matrix-variate Gaussian mixture model with $G$ components via the EM algorithm to the retained subset $\mathcal{X}_{\text{clean}} = \{\mathbf{X}_i : i \in \mathcal{R}(k_m)\}$ to obtain refined parameters $\{(\hat{\mathbf{M}}_g, \hat{\mathbf{U}}_g, \hat{\mathbf{V}}_g)\}_{g=1}^G$. If this refit fails, assign $D(k_m) = \infty$.
+4. For each retained observation $i \in \mathcal{R}(k_m)$, compute the squared Mahalanobis distance under its assigned cluster $g_i \in \{1,\dots,G\}$ from the refitted Gaussian model:
+   $$
+   \mathcal{D}_i^2 = \operatorname{tr}\!\left[\hat{\mathbf{V}}_{g_i}^{-1}(\mathbf{X}_i - \hat{\mathbf{M}}_{g_i})^\top \hat{\mathbf{U}}_{g_i}^{-1}(\mathbf{X}_i - \hat{\mathbf{M}}_{g_i})\right].
+   $$
+   Numerically, these distances are evaluated using Cholesky decompositions of symmetrized, positive-definite covariance matrices.
+5. Compare the empirical distribution $\hat{F}_{n_{\text{used}}}$ of the finite squared Mahalanobis distances against the theoretical $\chi^2_{rc}$ cumulative distribution function $F_{\chi^2_{rc}}$ via the one-sample KS statistic:
+   $$
+   D(k_m) = \sup_{t \in \mathbb{R}} \left| \hat{F}_{n_{\text{used}}}(t) - F_{\chi^2_{rc}}(t) \right|.
+   $$
+   If fewer than two finite or unique distances are available, or if the KS test fails, assign $D(k_m) = \infty$[cite: 2, 3, 8].
+
+## Fallback and final fit
+
+When Hennig--Coretto-style initialization is used and every candidate in $\mathcal{K}$ yields $D(k_m) = \infty$, the procedure increments the nearest-neighbour order $q$ by $1$ and repeats the grid search[cite: 8]. This retry continues until at least one candidate produces a finite KS statistic or until $q$ reaches $n - 1$[cite: 8]. For other initialization methods, or if all $q$ values up to $n - 1$ fail, the algorithm stops with an error[cite: 8].
+
+Once a valid grid evaluation is obtained, the selected noise constant is
+$$
+k^* = \underset{k_m \in \mathcal{K}}{\operatorname{arg\,min}}\; D(k_m)
+$$
+[cite: 8]. The full matrix-variate RIMLE model is then refitted on the complete dataset using $k^*$ (and the successful value of $q$), storing both the fitted model and diagnostic records for $k^*$, $\mathcal{K}$, the KS statistics, their $p$-values, and $n_{\text{used}}$[cite: 8].
+
+## Issues with current K selection scheme
+
+The automatic $k$-selection procedure is a useful data-adaptive heuristic, but its selected value should not be interpreted as a statistically validated or objectively optimal noise constant. The method selects the candidate with the smallest empirical Kolmogorov–Smirnov (KS) distance between the retained observations' Mahalanobis distances and the reference $\chi^2_{rc}$ distribution. However, this reference distribution is only approximate because model parameters are estimated from the same data, observations are selected through trimming and cluster assignment, and the distances are calculated after refitting. Furthermore, candidates may retain different numbers of observations, making their KS statistics less directly comparable. Aggressive noise assignment may artificially improve the score by removing observations that contribute to distributional mismatch, while pooling distances across components may conceal component-specific misfit. Consequently, a small KS distance does not necessarily indicate correct noise identification, appropriate clustering, or a well-calibrated full-data model, and the associated KS p-values should not be interpreted as valid post-selection goodness-of-fit p-values.
+
+The selected value is also sensitive to the candidate grid, initialization, convergence behaviour, model constraints, and the fitting and refitting procedures. The retry mechanism that increases the nearest-neighbour order $q$ may help overcome initialization failures but can also influence the final selection. Therefore, $k$ should be described as the grid value minimizing a heuristic post-selection KS discrepancy rather than as an estimate of the true noise constant. Recommended reporting includes the candidate grid, KS distances, retained sample sizes, selected $q$, convergence status, and whether the selected value lies at a grid boundary. Examining noise assignments, retained proportions, and component-wise distance diagnostics, alongside sensitivity analyses across different grids and initialization settings, can provide a more complete assessment.
 
 \newpage
 
