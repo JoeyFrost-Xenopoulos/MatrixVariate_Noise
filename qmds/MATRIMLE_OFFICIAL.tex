@@ -250,38 +250,34 @@ December 10, 2026
 
 \section{Abstract}\label{abstract}
 
+This document presents a robust clustering framework for matrix-valued
+observations based on robust improper maximum likelihood estimation
+(RIMLE). Each cluster is modelled with a matrix-normal distribution,
+while an improper constant-density component provides a way to assign
+observations that are poorly explained by the Gaussian clusters to
+noise. The model constrains the global eigenratio of the implied
+Kronecker covariance matrices and limits the average pseudo-posterior
+mass assigned to noise. Its parameters are estimated using an
+expectation/conditional maximization algorithm, with matrix-normal
+flip-flop updates and eigenvalue shrinkage to enforce the covariance
+constraint. The document also describes Hennig--Coretto-style
+initialization and an automatic selection procedure for the noise
+constant \(k\), based on an OTRIMLE-inspired Gaussianity criterion and a
+data-adaptive coarse-to-fine search. The resulting method accommodates
+row and column covariance structure while providing robust clustering in
+the presence of outlying observations.
+
 \section{Robust Improper Maximum Likelihood Estimation
 (RIMLE)}\label{robust-improper-maximum-likelihood-estimation-rimle}
 
-The basic idea of robust improper maximum likelihood estimation (RIMLE)
-is to fit an improper density to the data consisting of a Gaussian
-mixture density together with a pseudo mixture component defined by a
-small constant density (Coretto and Hennig 2017; Hennig and Coretto
-2008; Banfield and Raftery 1993). This additional component is intended
-to capture outliers and observations in low-density regions that cannot
-be adequately assigned to any of the Gaussian mixture components.
-
-Ordinary mixture models and RIMLE both allow a smooth transition between
-different clusters and, in the case of RIMLE, between clustered
-observations and noise (Coretto and Hennig 2017). This can improve
-parameter estimation in the presence of overlap between mixture
-components and reduce the influence of observations that are poorly
-explained by the Gaussian mixture.
-
-RIMLE is based on the noise component idea for robustifying maximum
-likelihood estimation in Gaussian mixture models. In the classical
-noise-component approach, the noise is represented using a uniform
-distribution over a bounded region (Hennig and Coretto 2008). The
-uniform distribution is not necessarily intended as a substantive model
-for the mechanism generating the noise. Rather, it provides a technical
-device for accounting for observations occurring in low-density regions
-of the sample space. RIMLE takes this idea further by using an improper
-uniform density: instead of specifying a bounded region over which the
-noise is uniformly distributed, the noise density is assigned a fixed
-value \(k>0\) over the entire sample space (Coretto and Hennig 2017;
-Hennig and Coretto 2008). Consequently, the density assigned to an
-extreme observation does not decrease further simply because the
-observation moves farther away from the main bulk of the data.
+RIMLE robustifies Gaussian-mixture clustering by adding an improper,
+constant-density noise component (Coretto and Hennig 2017; Hennig and
+Coretto 2008; Banfield and Raftery 1993). The Gaussian components
+describe concentrated groups, while the noise component provides an
+alternative for observations they explain poorly. Unlike a bounded
+uniform noise component, its density remains constant over the entire
+space; it is a technical device for robust fitting, not a model of how
+noise is generated (Hennig and Coretto 2008).
 
 \subsection{Multivariate RIMLE}\label{multivariate-rimle}
 
@@ -388,11 +384,15 @@ components.
 space}\label{constrained-parameter-space}
 
 Gaussian mixture likelihoods are susceptible to degeneracy. In
-particular, a covariance matrix can collapse around one or a small
-number of observations, causing the Gaussian density to become
-arbitrarily large. Without appropriate restrictions, the likelihood may
-therefore fail to possess a meaningful finite maximum. As
-\(\Sigma \rightarrow 0, \quad f_k(x_i; \theta) \rightarrow \infty\).
+particular, if a component mean is placed at an observation \(x_i\)
+while its covariance collapses in every direction, the Gaussian density
+at that observation can become arbitrarily large. For example, as
+\(\epsilon\downarrow0\), \[
+\phi(x_i;x_i,\epsilon\mathbf I_p)\longrightarrow\infty.
+\] Shrinking a covariance alone does not imply divergence at an
+arbitrary fixed observation; the component must concentrate around that
+observation. Without appropriate restrictions, such a degeneracy can
+make the likelihood unbounded.
 
 RIMLE addresses this issue through a constrained parameter space
 \(\Theta_n\) (Coretto and Hennig 2017). Two restrictions are
@@ -544,8 +544,9 @@ become extremely large as \(r\) and \(c\) increase.
 
 The matrix-variate extension instead models each observation directly as
 a matrix and replaces the unrestricted covariance matrix with a
-Kronecker-structured covariance:
-\(\Sigma_g = \mathbf V_g\otimes\mathbf U_g\).
+Kronecker-structured covariance,
+\(\boldsymbol{\Sigma}_g = \mathbf V_g\otimes\mathbf U_g\) (Clark and
+McNicholas 2023; Viroli 2011).
 
 This reduces the number of covariance parameters to
 \(\frac{r(r+1)}{2} + \frac{c(c+1)}{2}\), apart from the scale
@@ -560,18 +561,9 @@ component into the resulting matrix-valued clustering framework.
 \subsection{Matrix-Variate RIMLE
 Extension}\label{matrix-variate-rimle-extension}
 
-Here, we are going to be extending the main idea of multivariate RIMLE
-to deal with matrix data (Coretto and Hennig 2017; Clark and McNicholas
-2023; Viroli 2011). Let \(\mathbf{X}_i \in \mathbb{R}^{r\times c}\) be
-the realization of some random variable. Our goal is to cluster into
-\(G\) distinct groups by maximizing a pseudo-log-likelihood.
-
-We now extend the multivariate Gaussian mixture model underlying RIMLE
-to observations that possess an intrinsic matrix structure. Let \[
+Let \[
 \mathbf{X}_i \in \mathbb{R}^{r\times c}, \qquad i=1,\dots,n,
-\] denote the observed matrix-valued data. We assume that the
-observations arise from one of \(G\) latent Gaussian clusters, with each
-cluster described by a matrix-variate normal distribution.
+\] denote an observed matrix.
 
 Let \(\phi_{r\times c}(\dots)\) be our matrix-variate normal density
 expressed as, \[
@@ -581,25 +573,19 @@ expressed as, \[
 \begin{itemize}
 \tightlist
 \item
-  \(\mathbf{M}_g \in \mathbb{R}^{r\times c}\), is the mean matrix
-  describing the cluster centre
+  \(\mathbf{M}_g \in \mathbb{R}^{r\times c}\) is the mean matrix for
+  cluster \(g\).
 \item
-  \(\mathbf{U}_g \in \mathbb{R}^{r\times r}\), is the row-covariance
-  describing variation dependence between rows
+  \(\mathbf{U}_g \in \mathbb{R}^{r\times r}\) is the row covariance
+  factor.
 \item
-  \(\mathbf{V}_g \in \mathbb{R}^{c\times c}\), is the column-covariance
-  describing variation dependence between column
+  \(\mathbf{V}_g \in \mathbb{R}^{c\times c}\) is the column covariance
+  factor.
 \end{itemize}
 
 \(\mathbf{U}_g\) and \(\mathbf{V}_g\) must be strictly positive definite
 (have strictly positive eigenvalues),
 \(\mathbf{U}_g \succ 0, \mathbf{V}_g \succ 0\).
-
-Here we use the constrained Kronecker product
-\(\Sigma = \mathbf{V} \otimes \mathbf{U}\) to significantly reduced our
-number of covariance parameters to
-\(\frac{r(r+1)}{2} + \frac{c(c+1)}{2}\). The main drawback now being we
-estimate two smaller dependant covariance matrices.
 
 \subsection{Connection with the multivariate normal
 distribution}\label{connection-with-the-multivariate-normal-distribution}
@@ -684,18 +670,9 @@ while the pseudo-posterior probability of Gaussian component \(g\) is \[
 z_{ig}(\theta)=\frac{\pi_g\phi_{r\times c}\left(\mathbf{X}_i;\mathbf{M}_g,\mathbf{U}_g,\mathbf{V}_g\right)}{\pi_0 k+\sum_{h=1}^G\pi_h\phi_{r\times c}\left(\mathbf{X}_i;\mathbf{M}_h,\mathbf{U}_h,\mathbf{V}_h\right)}, \qquad g=1,\dots,G.
 \]
 
-These quantities satisfy \[
-\sum_{g=0}^Gz_{ig}(\theta)=1,
-\] but they are referred to as pseudo-posterior probabilities because
-the underlying pseudo-density is improper.
-
 The matrix-variate RIMLE pseudo-log-likelihood is therefore \[
 l_n(\theta)=\frac1n\sum_{i=1}^n\log\left[\pi_0 k+\sum_{g=1}^G\pi_g\phi_{r\times c}\left(\mathbf{X}_i;\mathbf{M}_g,\mathbf{U}_g,\mathbf{V}_g\right)\right].
-\] The central idea is that the Gaussian components explain observations
-that occur in sufficiently concentrated regions of the matrix-valued
-data space, while the improper noise component provides a stable
-alternative for observations that lie in sufficiently low-density
-regions.
+\]
 
 \subsection{Eigenvalues of the Kronecker
 covariance}\label{eigenvalues-of-the-kronecker-covariance}
@@ -988,13 +965,6 @@ Then, once we have \(\omega_*\) we set \[
 \pi_0^{(s+1)} = \omega_* \qquad \text{and} \qquad \pi_g^{(s+1)} = \frac{1-\omega_*}{n-\sum_{i=1}^nz_{i0}^{(s)}}\sum_{i=1}^nz_{ig}^{(s)}.
 \]
 
-\subsection{Recap}\label{recap}
-
-Initialization -\textgreater{} E-step -\textgreater{} CM1 M\_g update
--\textgreater{} CM1 Flip-Flop -\textgreater{} CM1 Rescaling
--\textgreater{} CM2 Mixture proportions -\textgreater{} repeat from
-E-step until convergence
-
 \section{Hennig--Coretto-style
 initialization}\label{hennigcoretto-style-initialization}
 
@@ -1016,44 +986,138 @@ Let \(d_{i,(q)}\) denote the distance from \(\mathbf X_i\) to its
 The remaining observations \[
 \mathcal R={1,\dots,n}\setminus\mathcal C_0
 \] are clustered into \(G\) groups using agglomerative hierarchical
-clustering.
+clustering. The implementation uses the EEE model in \texttt{mclust}
+when available and falls back to Ward's method if that initialization
+call fails.
 
 For the resulting clusters \(\mathcal C_1,\dots,\mathcal C_G\), the
 initial mean matrices are \[
 \mathbf M_g^{(0)}=\frac{1}{|\mathcal C_g|}\sum_{i\in\mathcal C_g}\mathbf X_i.
 \]
 
-The covariance factors are then obtained using the same matrix-normal
-flip-flop updates as above, followed by the rescaling
+For each cluster, the initial covariance factors are estimated using 20
+matrix-normal flip-flop iterations. To resolve their scale
+non-identifiability, they are rescaled as \[
+\mathbf U_g^{(0)}=\frac{r}{\operatorname{tr}(\mathbf U_g)}\mathbf U_g,
+\qquad
+\mathbf V_g^{(0)}=\frac{\operatorname{tr}(\mathbf U_g)}{r}\mathbf V_g.
+\] This preserves the implied Kronecker covariance and imposes
+\(\operatorname{tr}(\mathbf U_g^{(0)})=r\).
 
 The initial proportions are \[
 \pi_0^{(0)}=\frac{|\mathcal C_0|}{n},
 \qquad
 \pi_g^{(0)}=\frac{|\mathcal C_g|}{n},
 \quad g=1,\dots,G.
-\] Finally, the initial covariance matrices are checked against the
-global eigenratio constraint
+\] The initial covariance factors are then checked against the global
+eigenratio constraint. If it is violated, an iterative
+eigenvalue-shrinkage procedure adjusts the factors while preserving
+their eigenvectors in an attempt to satisfy the bound. If fewer than
+\(G\) observations remain after the initial noise assignment, the
+implementation falls back to random initialization. The ECM algorithm is
+run from the resulting initial values; for initialization methods with
+multiple starts, the solution with the largest pseudo-log-likelihood is
+retained. Hennig--Coretto initialization uses a single start.
 
-If necessary, the covariance factors are regularized using the same
-eigenvalue-shrinkage procedure as in the CM1 step. The ECM algorithm is
-then run from the resulting initial value. When multiple initialization
-are used, the solution with the largest pseudo-log-likelihood is
-selected.
+When Hennig--Coretto initialization is used and a constructed candidate
+grid yields no finite candidate scores, the search increases the
+nearest-neighbour order \(q\) by 1 and retries, up to \(q=n-1\). If no
+candidate succeeds, the algorithm stops with an error. A failure while
+constructing the default grid itself is reported directly.
 
-When automatic \(k\)-selection is enabled
-(\texttt{estimate\_k\ =\ TRUE}) and the Hennig--Coretto initialization
-fails for all candidates on the \(k\)-grid because the global eigenratio
-constraint is violated, the implementation automatically increases \(q\)
-by 1 and repeats the entire \(k\)-grid search. This retry continues
-until at least one \(k\)-candidate yields a valid fit, or until \(q\)
-reaches its maximum allowed value \(n-1\). If no valid fit is found
-after exhausting all \(q\) values, the algorithm stops with an error.
+\section{\texorpdfstring{Automatic \(k\)
+Selection}{Automatic k Selection}}\label{automatic-k-selection}
 
-\section{Kolmogorov-Smirnov}\label{kolmogorov-smirnov}
+The constant noise level \(k\) is a tuning parameter, not a model
+parameter estimated from the pseudo-likelihood. Its value controls the
+relative contribution of the improper constant-density component, so
+automatic selection compares candidate fits using how well their
+Gaussian components describe the data. The procedure adapts the OTRIMLE
+criterion of Coretto and Hennig to matrix-normal components (Coretto and
+Hennig 2016).
 
-\section{Detecting K}\label{detecting-k}
+\subsection{Criterion and
+interpretation}\label{criterion-and-interpretation}
 
-\section{Simulations}\label{simulations}
+For each candidate \(k\), the matrix-variate RIMLE model is fitted to
+the full sample. For observation \(i\) and Gaussian component \(g\), let
+\[
+d_{ig}^2(k)=\operatorname{tr}\!\left[
+\hat{\mathbf V}_g^{-1}(\mathbf X_i-\hat{\mathbf M}_g)^\top
+\hat{\mathbf U}_g^{-1}(\mathbf X_i-\hat{\mathbf M}_g)
+\right]
+\] be the squared matrix-normal Mahalanobis distance, and let
+\(z_{ig}(k)\) be the fitted pseudo-posterior probability that
+observation \(i\) belongs to component \(g\). These soft memberships
+weight each component's empirical distance distribution: \[
+\widehat F_g(t;k)=
+\frac{\sum_{i=1}^n z_{ig}(k)\mathbf 1\{d_{ig}^2(k)\le t\}}
+{\sum_{i=1}^n z_{ig}(k)}.
+\] If a component is approximately matrix-normal, its squared
+Mahalanobis distances should approximately follow a \(\chi^2_{rc}\)
+distribution. The componentwise discrepancy is \[
+K_g(k)=\sup_t\left|\widehat F_g(t;k)-F_{\chi^2_{rc}}(t)\right|,
+\] and the overall discrepancy weights components by their fitted
+Gaussian mixing proportions: \[
+D(k)=\frac{\sum_{g=1}^G\hat\pi_g(k)K_g(k)}
+{\sum_{g=1}^G\hat\pi_g(k)}.
+\] The selected value minimizes the penalized criterion \[
+S_\beta(k)=D(k)+\beta\hat\pi_0(k),
+\qquad
+k^*=\underset{k\in\mathcal K}{\operatorname{arg\,min}}\;S_\beta(k).
+\] Here \(\beta\ge0\) controls the trade-off between Gaussian fit and
+the fitted weight on the noise component. The default \(\beta=1/3\)
+follows the OTRIMLE paper; setting \(\beta=0\) selects solely by the
+Gaussianity discrepancy.
+
+The fitted noise weight \(\hat\pi_0\) should not be confused with either
+the average noise responsibility \[
+\bar z_0=\frac1n\sum_{i=1}^n z_{i0}
+\] or the hard-assignment noise fraction. The constraint
+\(\bar z_0\le\pi_{\max}\) limits posterior noise mass; when active, it
+can make \(\bar z_0\) close to \(\pi_{\max}\) even when \(\hat\pi_0\) is
+small. Hard assignments classify an observation as noise when \(z_{i0}\)
+is the largest of its \(G+1\) pseudo-posterior probabilities. These
+quantities answer different questions and should be reported separately.
+
+\subsection{Search, diagnostics, and
+limitations}\label{search-diagnostics-and-limitations}
+
+Unless the user supplies \texttt{k\_grid}, a Hennig-Coretto initial
+partition provides a data-dependent upper bound \(k_{\max}\): the
+largest matrix-normal density among observations assigned to their
+initial Gaussian clusters. The coarse search evaluates \(k=0\) and seven
+positive, logarithmically spaced values from approximately
+\(10^{-12}k_{\max}\) to \(k_{\max}\). The zero candidate represents the
+limiting noise-free mixture.
+
+If the best positive coarse candidate is interior to the positive grid,
+the procedure brackets it by its neighboring coarse values and applies
+golden-section refinement on \(\log(k)\), for at most 14 iterations. If
+the coarse minimum occurs at a positive endpoint, the search does not
+extrapolate beyond the bracket and records that boundary. This
+coarse-to-fine approach reduces the number of fits relative to a dense
+grid while retaining an initial scan; because the fitted criterion need
+not be globally unimodal, refinement is local rather than a guarantee of
+a global minimum. A user-supplied \texttt{k\_grid} is evaluated exactly
+as provided, without golden-section refinement.
+
+Candidates whose RIMLE fit fails or does not converge receive an
+infinite score. When Hennig--Coretto initialization is used and all
+candidates fail, the procedure increases the nearest-neighbour order
+\(q\) and retries; if no candidate becomes valid, it stops with an
+error. The final model is refitted at \(k^*\).
+
+Selection diagnostics include the evaluated \(k\) values, penalized
+scores, unpenalized discrepancies, fitted \(\hat\pi_0\), average noise
+responsibilities, componentwise \(K_g\), candidate errors, and whether
+the selected value lies at a search boundary. The \(\chi^2_{rc}\)
+comparison is approximate because component parameters are estimated
+from the same observations; these discrepancies are selection criteria,
+not post-selection hypothesis tests. Sensitivity to \(\beta\),
+initialization, convergence, and the candidate bracket should therefore
+be considered, and an automatic choice of \(k\) should not be
+interpreted as an estimate of a true noise density.
 
 \newpage
 
@@ -1070,11 +1134,17 @@ and Non-Gaussian Clustering.''} \emph{Biometrics}. JSTOR, 803--21.
 Clark, Katharine M, and Paul D McNicholas. 2023. {``Clustering Three-Way
 Data with Outliers.''} \emph{arXiv Preprint arXiv:2310.05288}.
 
+\bibitem[\citeproctext]{ref-coretto2016robust}
+Coretto, Pietro, and Christian Hennig. 2016. {``Robust Improper Maximum
+Likelihood: Tuning, Computation, and a Comparison with Other Methods for
+Robust Gaussian Clustering.''} \emph{Journal of the American Statistical
+Association} 111 (516): 1648--59.
+doi:\href{https://doi.org/10.1080/01621459.2015.1100996}{10.1080/01621459.2015.1100996}.
+
 \bibitem[\citeproctext]{ref-coretto2017consistency}
-Coretto, Pietro, and Christian Hennig. 2017. {``Consistency, Breakdown
-Robustness, and Algorithms for Robust Improper Maximum Likelihood
-Clustering.''} \emph{Journal of Machine Learning Research} 18 (142):
-1--39.
+---------. 2017. {``Consistency, Breakdown Robustness, and Algorithms
+for Robust Improper Maximum Likelihood Clustering.''} \emph{Journal of
+Machine Learning Research} 18 (142): 1--39.
 
 \bibitem[\citeproctext]{ref-dempster1977maximum}
 Dempster, Arthur P, Nan M Laird, and Donald B Rubin. 1977. {``Maximum

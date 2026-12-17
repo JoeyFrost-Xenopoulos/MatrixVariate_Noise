@@ -66,13 +66,11 @@ December 10, 2026
 
 # Abstract
 
+This document presents a robust clustering framework for matrix-valued observations based on robust improper maximum likelihood estimation (RIMLE). Each cluster is modelled with a matrix-normal distribution, while an improper constant-density component provides a way to assign observations that are poorly explained by the Gaussian clusters to noise. The model constrains the global eigenratio of the implied Kronecker covariance matrices and limits the average pseudo-posterior mass assigned to noise. Its parameters are estimated using an expectation/conditional maximization algorithm, with matrix-normal flip-flop updates and eigenvalue shrinkage to enforce the covariance constraint. The document also describes Hennig--Coretto-style initialization and an automatic selection procedure for the noise constant $k$, based on an OTRIMLE-inspired Gaussianity criterion and a data-adaptive coarse-to-fine search. The resulting method accommodates row and column covariance structure while providing robust clustering in the presence of outlying observations.
+
 # Robust Improper Maximum Likelihood Estimation (RIMLE)
 
-The basic idea of robust improper maximum likelihood estimation (RIMLE) is to fit an improper density to the data consisting of a Gaussian mixture density together with a pseudo mixture component defined by a small constant density [@coretto2017consistency; @hennig2008noise; @banfield1993model]. This additional component is intended to capture outliers and observations in low-density regions that cannot be adequately assigned to any of the Gaussian mixture components.
-
-Ordinary mixture models and RIMLE both allow a smooth transition between different clusters and, in the case of RIMLE, between clustered observations and noise [@coretto2017consistency]. This can improve parameter estimation in the presence of overlap between mixture components and reduce the influence of observations that are poorly explained by the Gaussian mixture.
-
-RIMLE is based on the noise component idea for robustifying maximum likelihood estimation in Gaussian mixture models. In the classical noise-component approach, the noise is represented using a uniform distribution over a bounded region [@hennig2008noise]. The uniform distribution is not necessarily intended as a substantive model for the mechanism generating the noise. Rather, it provides a technical device for accounting for observations occurring in low-density regions of the sample space. RIMLE takes this idea further by using an improper uniform density: instead of specifying a bounded region over which the noise is uniformly distributed, the noise density is assigned a fixed value $k>0$ over the entire sample space [@coretto2017consistency; @hennig2008noise]. Consequently, the density assigned to an extreme observation does not decrease further simply because the observation moves farther away from the main bulk of the data. 
+RIMLE robustifies Gaussian-mixture clustering by adding an improper, constant-density noise component [@coretto2017consistency; @hennig2008noise; @banfield1993model]. The Gaussian components describe concentrated groups, while the noise component provides an alternative for observations they explain poorly. Unlike a bounded uniform noise component, its density remains constant over the entire space; it is a technical device for robust fitting, not a model of how noise is generated [@hennig2008noise].
 
 ## Multivariate RIMLE
 
@@ -152,7 +150,11 @@ This provides a smooth transition between cluster membership and noise membershi
 
 ## Constrained parameter space
 
-Gaussian mixture likelihoods are susceptible to degeneracy. In particular, a covariance matrix can collapse around one or a small number of observations, causing the Gaussian density to become arbitrarily large. Without appropriate restrictions, the likelihood may therefore fail to possess a meaningful finite maximum. As $\Sigma \rightarrow 0, \quad f_k(x_i; \theta) \rightarrow \infty$.
+Gaussian mixture likelihoods are susceptible to degeneracy. In particular, if a component mean is placed at an observation $x_i$ while its covariance collapses in every direction, the Gaussian density at that observation can become arbitrarily large. For example, as $\epsilon\downarrow0$,
+$$
+\phi(x_i;x_i,\epsilon\mathbf I_p)\longrightarrow\infty.
+$$
+Shrinking a covariance alone does not imply divergence at an arbitrary fixed observation; the component must concentrate around that observation. Without appropriate restrictions, such a degeneracy can make the likelihood unbounded.
 
 RIMLE addresses this issue through a constrained parameter space $\Theta_n$ [@coretto2017consistency]. Two restrictions are particularly important: an eigenratio constraint on the covariance matrices and a constraint on the amount of probability assigned to the noise component.
 
@@ -238,33 +240,28 @@ Vectorizing such an observation produces a vector in $\mathbb R^{rc}$, but doing
 
 First, vectorization does not itself exploit the distinction between row and column variation. Second, an unrestricted covariance matrix for a vectorized $r\times c$ observation contains $\frac{rc(rc+1)}{2}$ covariance parameters for every Gaussian component. This number can become extremely large as $r$ and $c$ increase.
 
-The matrix-variate extension instead models each observation directly as a matrix and replaces the unrestricted covariance matrix with a Kronecker-structured covariance: $\Sigma_g = \mathbf V_g\otimes\mathbf U_g$.
+The matrix-variate extension instead models each observation directly as a matrix and replaces the unrestricted covariance matrix with a Kronecker-structured covariance, $\boldsymbol{\Sigma}_g = \mathbf V_g\otimes\mathbf U_g$ [@clark2023clustering; @viroli2011finite].
 
 This reduces the number of covariance parameters to $\frac{r(r+1)}{2} + \frac{c(c+1)}{2}$, apart from the scale non-identifiability of the two covariance factors. More importantly, the matrix-normal formulation preserves the row-column structure of the observations. This allows variation associated with the rows and columns to be modelled separately while retaining their interaction through the Kronecker product. The next section develops this matrix-variate Gaussian mixture model and then incorporates the RIMLE improper noise component into the resulting matrix-valued clustering framework.
 
 ## Matrix-Variate RIMLE Extension
 
-Here, we are going to be extending the main idea of multivariate RIMLE to deal with matrix data [@coretto2017consistency; @clark2023clustering; @viroli2011finite].
-Let $\mathbf{X}_i \in \mathbb{R}^{r\times c}$ be the realization of some random variable. Our goal is to cluster into $G$ distinct groups by maximizing a pseudo-log-likelihood. 
-
-We now extend the multivariate Gaussian mixture model underlying RIMLE to observations that possess an intrinsic matrix structure. Let
+Let
 $$
 \mathbf{X}_i \in \mathbb{R}^{r\times c}, \qquad i=1,\dots,n,
 $$
-denote the observed matrix-valued data. We assume that the observations arise from one of $G$ latent Gaussian clusters, with each cluster described by a matrix-variate normal distribution.
+denote an observed matrix.
 
 Let $\phi_{r\times c}(\dots)$ be our matrix-variate normal density expressed as,
 $$
 \phi_{r\times c}(\mathbf{X};\mathbf{M},\mathbf{U},\mathbf{V}) = \frac{1}{(2\pi)^{\frac{rc}{2}}|\mathbf{V}|^{\frac{r}{2}}|\mathbf{U}|^{\frac{c}{2}}} \exp\left\{-\tfrac{1}{2}\text{tr}\left(\mathbf{V}^{-1}(\mathbf{X}-\mathbf{M})^\top\mathbf{U}^{-1}(\mathbf{X}-\mathbf{M})\right)\right\}.
 $$
 
-- $\mathbf{M}_g \in \mathbb{R}^{r\times c}$, is the mean matrix describing the cluster centre
-- $\mathbf{U}_g \in \mathbb{R}^{r\times r}$, is the row-covariance describing variation dependence between rows
-- $\mathbf{V}_g \in \mathbb{R}^{c\times c}$, is the column-covariance describing variation dependence between column
+- $\mathbf{M}_g \in \mathbb{R}^{r\times c}$ is the mean matrix for cluster $g$.
+- $\mathbf{U}_g \in \mathbb{R}^{r\times r}$ is the row covariance factor.
+- $\mathbf{V}_g \in \mathbb{R}^{c\times c}$ is the column covariance factor.
 
 $\mathbf{U}_g$ and $\mathbf{V}_g$ must be strictly positive definite (have strictly positive eigenvalues), $\mathbf{U}_g \succ 0, \mathbf{V}_g \succ 0$.
-
-Here we use the constrained Kronecker product $\Sigma = \mathbf{V} \otimes \mathbf{U}$ to significantly reduced our number of covariance parameters to $\frac{r(r+1)}{2} + \frac{c(c+1)}{2}$. The main drawback now being we estimate two smaller dependant covariance matrices. 
 
 ## Connection with the multivariate normal distribution
 
@@ -330,17 +327,10 @@ $$
 z_{ig}(\theta)=\frac{\pi_g\phi_{r\times c}\left(\mathbf{X}_i;\mathbf{M}_g,\mathbf{U}_g,\mathbf{V}_g\right)}{\pi_0 k+\sum_{h=1}^G\pi_h\phi_{r\times c}\left(\mathbf{X}_i;\mathbf{M}_h,\mathbf{U}_h,\mathbf{V}_h\right)}, \qquad g=1,\dots,G.
 $$
 
-These quantities satisfy
-$$
-\sum_{g=0}^Gz_{ig}(\theta)=1,
-$$
-but they are referred to as pseudo-posterior probabilities because the underlying pseudo-density is improper.
-
 The matrix-variate RIMLE pseudo-log-likelihood is therefore
 $$
 l_n(\theta)=\frac1n\sum_{i=1}^n\log\left[\pi_0 k+\sum_{g=1}^G\pi_g\phi_{r\times c}\left(\mathbf{X}_i;\mathbf{M}_g,\mathbf{U}_g,\mathbf{V}_g\right)\right].
 $$
-The central idea is that the Gaussian components explain observations that occur in sufficiently concentrated regions of the matrix-valued data space, while the improper noise component provides a stable alternative for observations that lie in sufficiently low-density regions.
 
 ## Eigenvalues of the Kronecker covariance
 
@@ -608,14 +598,20 @@ The remaining observations
 $$
 \mathcal R={1,\dots,n}\setminus\mathcal C_0
 $$
-are clustered into $G$ groups using agglomerative hierarchical clustering.
+are clustered into $G$ groups using agglomerative hierarchical clustering. The implementation uses the EEE model in `mclust` when available and falls back to Ward's method if that initialization call fails.
 
 For the resulting clusters $\mathcal C_1,\dots,\mathcal C_G$, the initial mean matrices are
 $$
 \mathbf M_g^{(0)}=\frac{1}{|\mathcal C_g|}\sum_{i\in\mathcal C_g}\mathbf X_i.
 $$
 
-The covariance factors are then obtained using the same matrix-normal flip-flop updates as above, followed by the rescaling
+For each cluster, the initial covariance factors are estimated using 20 matrix-normal flip-flop iterations. To resolve their scale non-identifiability, they are rescaled as
+$$
+\mathbf U_g^{(0)}=\frac{r}{\operatorname{tr}(\mathbf U_g)}\mathbf U_g,
+\qquad
+\mathbf V_g^{(0)}=\frac{\operatorname{tr}(\mathbf U_g)}{r}\mathbf V_g.
+$$
+This preserves the implied Kronecker covariance and imposes $\operatorname{tr}(\mathbf U_g^{(0)})=r$.
 
 The initial proportions are
 $$
@@ -624,9 +620,7 @@ $$
 \pi_g^{(0)}=\frac{|\mathcal C_g|}{n},
 \quad g=1,\dots,G.
 $$
-Finally, the initial covariance matrices are checked against the global eigenratio constraint
-
-If necessary, the covariance factors are regularized using the same eigenvalue-shrinkage procedure as in the CM1 step. The ECM algorithm is then run from the resulting initial value. When multiple initialization are used, the solution with the largest pseudo-log-likelihood is selected.
+The initial covariance factors are then checked against the global eigenratio constraint. If it is violated, an iterative eigenvalue-shrinkage procedure adjusts the factors while preserving their eigenvectors in an attempt to satisfy the bound. If fewer than $G$ observations remain after the initial noise assignment, the implementation falls back to random initialization. The ECM algorithm is run from the resulting initial values; for initialization methods with multiple starts, the solution with the largest pseudo-log-likelihood is retained. Hennig--Coretto initialization uses a single start.
 
 When Hennig--Coretto initialization is used and a constructed candidate grid yields no finite candidate scores, the search increases the nearest-neighbour order $q$ by 1 and retries, up to $q=n-1$. If no candidate succeeds, the algorithm stops with an error. A failure while constructing the default grid itself is reported directly.
 
