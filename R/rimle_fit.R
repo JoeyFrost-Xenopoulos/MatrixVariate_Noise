@@ -135,7 +135,7 @@ rimle_fit_impl <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 #'
 #' Fits a robust improper mixture log-likelihood estimator (RIMLE) to a list
 #' of matrix-valued observations. Supports automatic selection of the noise
-#' constant k via a Kolmogorov-Smirnov goodness-of-fit test.
+#' constant k via an OTRIMLE-style Gaussianity criterion.
 #'
 #' @param x_list A non-empty list of numeric matrices, each of the same size.
 #' @param g Integer: number of Gaussian mixture components.
@@ -148,9 +148,14 @@ rimle_fit_impl <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 #' @param init Initialization scheme: `"random"`, `"hennig-coretto"`, or `"kmeans"`.
 #' @param nstart Number of independent random starts (default: 10).
 #' @param q Nearest neighbor order for Hennig-Coretto initialization (default: 3).
-#' @param estimate_k Logical: if TRUE, automatically select optimal k using
-#'   KS goodness-of-fit test.
-#' @param k_grid Numeric vector: grid of k values for automatic selection.
+#' @param estimate_k Logical: if TRUE, automatically select k by minimizing a
+#'   posterior-weighted, componentwise chi-square discrepancy plus a noise
+#'   proportion penalty. Without `k_grid`, selection uses a coarse
+#'   data-adaptive grid followed by golden-section refinement.
+#' @param k_grid Optional numeric vector of k values to evaluate directly;
+#'   when supplied, no refinement is performed.
+#' @param beta Nonnegative penalty on the estimated noise proportion when
+#'   `estimate_k = TRUE` (default: 1/3).
 #' @param verbose Logical: print iteration progress.
 #' @param use_parallel Logical: run k-means restarts or k-grid search in parallel.
 #' @param n_cores Integer: number of parallel workers (NULL = auto).
@@ -164,7 +169,8 @@ rimle_fit <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 		      init = c("random", "hennig-coretto", "kmeans"),
 		      nstart = 10, q = 3, estimate_k = FALSE,
 		      k_grid = NULL, verbose = FALSE,
-		      use_parallel = FALSE, n_cores = NULL, seed = NULL) {
+		      use_parallel = FALSE, n_cores = NULL, seed = NULL,
+		      beta = 1 / 3) {
 	init <- match.arg(init)
 	x_list <- rimle_validate_x_list(x_list)
 	n <- length(x_list)
@@ -188,7 +194,7 @@ rimle_fit <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 		return(rimle_select_k(x_list, g, pi_max = pi_max, gamma = gamma,
 				      max_iter = max_iter, tol = tol,
 				      init = init, nstart = nstart, q = q,
-				      k_grid = k_grid, verbose = verbose,
+				      k_grid = k_grid, beta = beta, verbose = verbose,
 				      use_parallel = use_parallel, n_cores = n_cores, seed = seed))
 	}
 

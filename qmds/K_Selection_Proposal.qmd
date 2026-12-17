@@ -1,0 +1,69 @@
+---
+title: "K_Selection_Proposal"
+format: pdf
+bibliography: ref.bib
+---
+
+# Automatic $k$ Selection Scheme
+
+Because the noise constant $k \ge 0$ is a fixed tuning parameter rather than an estimated model parameter, selecting an appropriate value is essential for balancing cluster discovery against outlier rejection [@coretto2016robust; @coretto2017consistency]. In an earlier version of this framework, $k$ was chosen by hard-trimming observations assigned to the noise component, refitting a noise-free matrix-variate Gaussian mixture model, and minimizing an unpenalized Kolmogorov--Smirnov (KS) statistic on the pooled Mahalanobis distances. Although straightforward, that heuristic can be sensitive to post-trimming selection bias, conceal component-specific misfit through pooling, and artificially favour aggressive noise assignment.
+
+To address these limitations, we adapt the data-adaptive tuning criterion of the optimally tuned robust improper maximum likelihood estimator (OTRIMLE) to the matrix-variate setting [@coretto2016robust]. Rather than discarding observations and refitting, the updated scheme evaluates each candidate $k$ directly from its fitted pseudo-posterior probabilities using a clusterwise, mixture-weighted Kolmogorov discrepancy penalized by the estimated noise proportion.
+
+## Candidate grid construction
+
+When the user does not supply `k_grid`, a Hennig--Coretto initial partition is used to set a data-dependent upper bound $k_{\max}$: the maximum matrix-normal density among observations assigned to their initial Gaussian clusters. Seven positive candidate values are placed logarithmically between approximately $10^{-12}k_{\max}$ and $k_{\max}$, with the limiting case $k=0$ evaluated separately. The best positive coarse-grid candidate brackets a local interval, which is refined by golden-section search on $\log(k)$. This hybrid retains a coarse global scan while using fewer ECM fits than a dense grid. If the coarse minimum is at a positive endpoint, the procedure reports that boundary rather than extrapolating beyond $k_{\max}$. A user-supplied `k_grid` is evaluated as given and is not refined.
+
+## Candidate evaluation
+
+For each candidate $k_m \in \mathcal{K}$, the selection procedure evaluates the discrepancy of the fitted Gaussian components from the matrix-normal prototype directly on the full sample $\{\mathbf{X}_1, \dots, \mathbf{X}_n\}$:
+
+1. **Constrained ECM fit:** Fit the matrix-variate RIMLE model to the full dataset using $G$ Gaussian components, noise constant $k_m$, maximum noise proportion $\pi_{\max}$, eigenratio bound $\gamma$, and the chosen initialization scheme to obtain
+   $$
+   \hat{\theta}(k_m) = \left\{\hat{\pi}_0, \hat{\pi}_1, \dots, \hat{\pi}_G, \hat{\mathbf{M}}_1, \dots, \hat{\mathbf{M}}_G, \hat{\mathbf{U}}_1, \dots, \hat{\mathbf{U}}_G, \hat{\mathbf{V}}_1, \dots, \hat{\mathbf{V}}_G\right\}.
+   $$
+   If the ECM algorithm fails to converge, or if the solution hits the boundary of the constrained parameter space $\Theta_n$, assign a penalized score of $\infty$.
+
+2. **Clusterwise squared Mahalanobis distances:** For each observation $i = 1, \dots, n$ and each Gaussian component $g = 1, \dots, G$, compute the squared Mahalanobis distance directly from the fitted RIMLE parameters:
+   $$
+   d_{i,g}(k_m) = \mathcal{D}_M^2\!\left(\mathbf{X}_i; \hat{\mathbf{M}}_g, \hat{\mathbf{U}}_g, \hat{\mathbf{V}}_g\right) = \operatorname{tr}\!\left[\hat{\mathbf{V}}_g^{-1}(\mathbf{X}_i - \hat{\mathbf{M}}_g)^\top \hat{\mathbf{U}}_g^{-1}(\mathbf{X}_i - \hat{\mathbf{M}}_g)\right].
+   $$
+   Numerically, these distances are evaluated using Cholesky decompositions of symmetrized, positive-definite covariance factors.
+
+3. **Clusterwise weighted empirical distribution:** Weight each observation's distance under component $g$ by its pseudo-posterior membership probability $z_{ig}(\hat{\theta}(k_m))$:
+   $$
+   \mathbb{M}_g(t; k_m) = \frac{1}{\sum_{i=1}^n z_{ig}(\hat{\theta}(k_m))} \sum_{i=1}^n z_{ig}(\hat{\theta}(k_m))\, \mathbf{1}\!\left\{d_{i,g}(k_m) \le t\right\}, \qquad g = 1, \dots, G.
+   $$
+   This smoothly downweights outlying and borderline observations instead of relying on hard trimming. If $\sum_{i=1}^n z_{ig}(\hat{\theta}(k_m)) \le 0$ for any component $g$, assign a score of $\infty$.
+
+4. **Component-wise Kolmogorov discrepancy:** Under approximate matrix-variate normality, the weighted squared Mahalanobis distances for component $g$ should approximate a $\chi^2_{rc}$ distribution. Letting $F_{\chi^2_{rc}}$ denote the cumulative distribution function of $\chi^2_{rc}$, compute the Kolmogorov-type distance for each cluster:
+   $$
+   K_g(k_m) = \max_{i=1,\dots,n} \left| \mathbb{M}_g\!\left(d_{i,g}(k_m); k_m\right) - F_{\chi^2_{rc}}\!\left(d_{i,g}(k_m)\right) \right|, \qquad g = 1, \dots, G.
+   $$
+   Evaluating $K_g(k_m)$ separately within each cluster prevents a well-fitting majority component from masking distributional misfit in a smaller component.
+
+5. **Mixture-weighted aggregation:** Combine the component-wise discrepancies using the estimated Gaussian component proportions:
+   $$
+   D(k_m) = \frac{1}{\sum_{g=1}^G \hat{\pi}_g} \sum_{g=1}^G \hat{\pi}_g\, K_g(k_m).
+   $$
+   Since $\hat{\pi}_0 + \sum_{g=1}^G \hat{\pi}_g = 1$, the normalizing denominator is equivalently $1 - \hat{\pi}_0$.
+
+## Penalized selection, fallback, and final fit
+
+To guard against assigning an excessive proportion of observations to noise merely to force the remaining core closer to exact Gaussianity, a noise-proportion penalty term weighted by $\beta \ge 0$ is added to the discrepancy criterion [@coretto2016robust]:
+$$
+S_\beta(k_m) = D(k_m) + \beta\,\hat{\pi}_0(k_m).
+$$
+Setting $\beta = 0$ prioritizes pure adherence to the Gaussian prototype, whereas a positive value (such as $\beta = 1/3$, as investigated by @coretto2016robust) tolerates moderate departures from Gaussianity—such as heavier-than-normal cluster tails—in exchange for a lower estimated noise proportion.
+
+When Hennig--Coretto-style initialization is used and every candidate in $\mathcal{K}$ yields $S_\beta(k_m) = \infty$, the procedure increments the nearest-neighbour order $q$ by $1$ and repeats the grid search. This retry continues until at least one candidate produces a finite score or until $q$ reaches $n - 1$. For other initialization methods, or if all $q$ values up to $n - 1$ fail, the algorithm stops with an error.
+
+Once a valid grid evaluation is obtained, the selected noise constant is
+$$
+k^* = \underset{k_m \in \mathcal{K}}{\operatorname{arg\,min}}\; S_\beta(k_m).
+$$
+The full matrix-variate RIMLE model is then returned using $k^*$ (and the successful value of $q$), along with diagnostic records for $k^*$, $\mathcal{K}$, $\beta$, $D(k_m)$, $S_\beta(k_m)$, $\hat{\pi}_0(k_m)$, the average noise pseudo-posterior $\frac{1}{n}\sum_{i=1}^n z_{i0}(\hat{\theta}(k_m))$, the component-wise discrepancies $K_g(k_m)$, and an indicator of whether $k^*$ lies at a boundary of $\mathcal{K}$.
+
+## Practical notes and limitations
+
+Although the OTRIMLE-style criterion substantially improves upon the hard-trimmed, pooled KS heuristic by eliminating refitting bias, accounting for cluster-specific fit, and penalizing excessive noise assignment, $k^*$ should still be interpreted as a data-adaptive tuning choice rather than an estimate of a true underlying noise density [@coretto2016robust]. Because $\hat{\mathbf{M}}_g$, $\hat{\mathbf{U}}_g$, and $\hat{\mathbf{V}}_g$ are estimated from the same data used to evaluate $K_g(k_m)$, the $\chi^2_{rc}$ distribution remains an approximate reference rather than a basis for formal post-selection hypothesis testing; accordingly, KS $p$-values are not used for model selection. In practice, examining whether $k^*$ falls on a grid boundary, comparing $\hat{\pi}_0(k^*)$ with the average pseudo-posterior noise proportion, inspecting component-wise discrepancies $K_g(k^*)$, and checking sensitivity to $\beta \in \{0, 1/3\}$ provide a reliable assessment of the resulting clustering.

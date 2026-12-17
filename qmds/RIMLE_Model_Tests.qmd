@@ -26,12 +26,12 @@ library(mclust)
 set.seed(NULL)
 
 rimle_fit(x_list, g = 2, estimate_k = TRUE, init = "hennig-coretto", verbose = TRUE, nstart = 1)
-rimle_fit(x_list_viroli, g = 3, estimate_k = TRUE, init = "hennig-coretto", verbose = TRUE, nstart = 1, pi_max = 0.5, use_parallel = FALSE)
 ```
 
 
 ```{r}
 library(clusterGeneration)
+set.seed(42)
 
 r_viroli <- 3; p_viroli <- 5
 n_viroli <- 300
@@ -71,6 +71,23 @@ outlier_idx_viroli <- sample(length(x_list_viroli), 15)
 for (idx in outlier_idx_viroli) {
   x_list_viroli[[idx]] <- matrix(sample(x_list_viroli[[idx]]), r_viroli, p_viroli)
 }
+truth_viroli <- rep(seq_len(3), times = c(n1_viroli, n2_viroli, n3_viroli))
+truth_viroli[outlier_idx_viroli] <- 0L
+```
+
+```{r}
+fit_viroli <- rimle_fit(
+  x_list_viroli,
+  g = 3,
+  estimate_k = TRUE,
+  init = "hennig-coretto",
+  nstart = 1,
+  pi_max = 0.5,
+  use_parallel = FALSE,
+  verbose = TRUE
+)
+
+table(fit_viroli$cluster)
 ```
 
 ```{r}

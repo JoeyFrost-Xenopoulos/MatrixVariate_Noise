@@ -20,7 +20,8 @@ rimle_fit(
   verbose = FALSE,
   use_parallel = FALSE,
   n_cores = NULL,
-  seed = NULL
+  seed = NULL,
+  beta = 1/3
 )
 }
 \arguments{
@@ -45,16 +46,22 @@ rimle_fit(
 
 \item{q}{Nearest neighbor order for Hennig-Coretto initialization (default: 3).}
 
-\item{estimate_k}{Logical: if TRUE, automatically select optimal k using
-KS goodness-of-fit test.}
+\item{estimate_k}{Logical: if TRUE, automatically select k by minimizing a
+posterior-weighted, componentwise chi-square discrepancy plus a noise
+proportion penalty. Without \code{k_grid}, selection uses a coarse
+data-adaptive grid followed by golden-section refinement.}
 
-\item{k_grid}{Numeric vector: grid of k values for automatic selection.}
+\item{k_grid}{Optional numeric vector of k values to evaluate directly;
+when supplied, no refinement is performed.}
 
 \item{verbose}{Logical: print iteration progress.}
 
 \item{use_parallel}{Logical: run k-means restarts or k-grid search in parallel.}
 
 \item{n_cores}{Integer: number of parallel workers (NULL = auto).}
+
+\item{beta}{Nonnegative penalty on the estimated noise proportion when
+\code{estimate_k = TRUE} (default: 1/3).}
 }
 \value{
 A list of class \code{"rimle_fit"} containing fitted parameters,
@@ -63,5 +70,5 @@ posterior responsibilities, cluster assignments, and diagnostics.
 \description{
 Fits a robust improper mixture log-likelihood estimator (RIMLE) to a list
 of matrix-valued observations. Supports automatic selection of the noise
-constant k via a Kolmogorov-Smirnov goodness-of-fit test.
+constant k via an OTRIMLE-style Gaussianity criterion.
 }
