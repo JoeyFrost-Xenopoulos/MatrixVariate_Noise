@@ -82,12 +82,18 @@ fit_viroli <- rimle_fit(
   estimate_k = TRUE,
   init = "hennig-coretto",
   nstart = 1,
-  pi_max = 0.5,
+  pi_max = 0.1,
   use_parallel = FALSE,
   verbose = TRUE
 )
 
 table(fit_viroli$cluster)
+
+hc_init <- getFromNamespace(
+  "rimle_hennig_coretto_init", "MATRIMLE"
+)(x_list_viroli, g = 3, pi_max = 0.5, q = 3, gamma = 1000)
+
+table(truth = truth_viroli, initial = hc_init$cluster)
 ```
 
 ```{r}

@@ -31,8 +31,9 @@ rimle_fit(
 
 \item{k}{Numeric: constant noise height (improper uniform density value).}
 
-\item{pi_max}{Maximum proportion of observations assignable to noise
-(default: 0.5).}
+\item{pi_max}{Maximum average posterior responsibility assigned to noise
+(default: 0.5). It does not bound the fitted noise weight \code{pi0} or the
+fraction of hard noise assignments.}
 
 \item{gamma}{Eigenratio bound for covariance regularization (default: 1000).}
 

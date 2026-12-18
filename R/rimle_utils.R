@@ -111,7 +111,17 @@ rimle_compute_m_star <- function(eig_values_list, Zg, gamma) {
 #' @return Optimal omega_*.
 #' @noRd
 rimle_compute_omega_star <- function(x_list, params, g, n, k, Z0, pi_max) {
-  if (Z0 >= n - 1e-8) return(min(pi_max, 0.99))
+  if (!is.finite(Z0) || Z0 < 0 || Z0 >= n) {
+    stop("Cannot update the noise weight without positive Gaussian effective mass.",
+         call. = FALSE)
+  }
+  if (!is.finite(k) || k <= 0) {
+    stop("'k' must be finite and positive when solving the noise constraint.",
+         call. = FALSE)
+  }
+  if (!is.finite(pi_max) || pi_max <= 0 || pi_max >= 1) {
+    stop("'pi_max' must be finite and in (0, 1).", call. = FALSE)
+  }
 
   r <- nrow(x_list[[1]])
   p <- ncol(x_list[[1]])
@@ -123,68 +133,21 @@ rimle_compute_omega_star <- function(x_list, params, g, n, k, Z0, pi_max) {
   log_Zg <- log(pmax(Zg, .Machine$double.xmin))
 
   f <- function(omega) {
-    if (omega <= 0 || omega >= 1) return(NA_real_)
-    log_noise <- log(omega * k)
+    if (omega == 0) return(-n * pi_max)
+    if (omega == 1) return(n * (1 - pi_max))
+    if (!is.finite(omega) || omega < 0 || omega > 1) return(NA_real_)
+    log_noise <- log(omega) + log(k)
     # sweep adds log_Zg across COLUMNS (components) - correct recycling
     # log_gauss = log((1-omega)/(n-Z0)) + log_gauss_dens + log_Zg
     # = log( (1-omega)/(n-Z0) * Zg * phi )
-    log_gauss <- log((1 - omega) / (n - Z0)) + sweep(log_gauss_dens, 2, log_Zg, "+")
+    log_gauss <- log1p(-omega) - log(n - Z0) +
+      sweep(log_gauss_dens, 2, log_Zg, "+")
     log_denom <- apply(cbind(log_noise, log_gauss), 1, rimle_log_sum_exp)
     total <- sum(exp(log_noise - log_denom)[is.finite(log_denom)])
     total - n * pi_max
   }
 
-  # Find root with robust bracketing
-  lower <- 1e-8
-  upper <- min(pi_max, 1 - 1e-8)
-  f_lower <- f(lower)
-  f_upper <- f(upper)
-
-  # If same sign, try to extend bracket or use fallback
-  if (is.finite(f_lower) && is.finite(f_upper) && f_lower * f_upper > 0) {
-    # Check if constraint is already satisfied at upper bound
-    if (f_upper <= 0) return(upper)
-    # Try extending upper slightly
-    upper_ext <- min(pi_max * 1.1, 1 - 1e-8)
-    f_upper_ext <- f(upper_ext)
-    if (is.finite(f_upper_ext) && f_lower * f_upper_ext <= 0) {
-      upper <- upper_ext
-      f_upper <- f_upper_ext
-    }
-  }
-
-  tryCatch({
-    res <- uniroot(f, interval = c(lower, upper), tol = 1e-8, extendInt = "no")
-    min(res$root, pi_max)
-  }, error = function(e) {
-    # Fallback: grid search
-    omegas <- seq(lower, upper, length.out = 200)
-    f_vals <- vapply(omegas, f, numeric(1))
-    finite_idx <- which(is.finite(f_vals))
-    if (length(finite_idx) == 0) return(min(pi_max, 0.5))
-    
-    # Check for sign change (root)
-    for (i in seq_len(length(finite_idx) - 1)) {
-      if (f_vals[finite_idx[i]] * f_vals[finite_idx[i + 1]] <= 0) {
-        # Linear interpolation
-        w1 <- omegas[finite_idx[i]]
-        w2 <- omegas[finite_idx[i + 1]]
-        f1 <- f_vals[finite_idx[i]]
-        f2 <- f_vals[finite_idx[i + 1]]
-        return(w1 - f1 * (w2 - w1) / (f2 - f1))
-      }
-    }
-    
-    # No sign change: if f > 0 everywhere, constraint violated even at upper bound
-    # Return upper bound (pi_max) as the boundary solution
-    if (all(f_vals[finite_idx] > 0)) return(upper)
-    # If f < 0 everywhere, constraint satisfied even at lower bound
-    # Return lower bound
-    if (all(f_vals[finite_idx] < 0)) return(lower)
-    
-    # Otherwise return minimum absolute value
-    omegas[finite_idx[which.min(abs(f_vals[finite_idx]))]]
-  })
+  stats::uniroot(f, interval = c(0, 1), tol = 1e-10)$root
 }
 
 #' Matrix-Variate Mahalanobis Distance

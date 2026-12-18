@@ -140,8 +140,9 @@ rimle_fit_impl <- function(x_list, g, k, pi_max = 0.5, gamma = 1000,
 #' @param x_list A non-empty list of numeric matrices, each of the same size.
 #' @param g Integer: number of Gaussian mixture components.
 #' @param k Numeric: constant noise height (improper uniform density value).
-#' @param pi_max Maximum proportion of observations assignable to noise
-#'   (default: 0.5).
+#' @param pi_max Maximum average posterior responsibility assigned to noise
+#'   (default: 0.5). It does not bound the fitted noise weight `pi0` or the
+#'   fraction of hard noise assignments.
 #' @param gamma Eigenratio bound for covariance regularization (default: 1000).
 #' @param max_iter Maximum ECM iterations (default: 100).
 #' @param tol Convergence tolerance on the pseudo-log-likelihood trace.

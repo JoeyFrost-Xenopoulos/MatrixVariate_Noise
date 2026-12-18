@@ -4,6 +4,15 @@ score_otrimle <- getFromNamespace("rimle_otrimle_score", "MATRIMLE")
 golden_section_search <- getFromNamespace(
 	"rimle_golden_section_search", "MATRIMLE"
 )
+compute_omega_star <- getFromNamespace(
+	"rimle_compute_omega_star", "MATRIMLE"
+)
+precompute_components <- getFromNamespace(
+	"rimle_precompute_components", "MATRIMLE"
+)
+e_step_fast <- getFromNamespace(
+	"rimle_e_step_fast", "MATRIMLE"
+)
 
 x_list <- list(
 	matrix(0),
@@ -39,6 +48,28 @@ stopifnot(isTRUE(all.equal(
 	0.5 * fit$pi0
 )))
 stopifnot(isTRUE(all.equal(score$average_noise_responsibility, 0.4)))
+
+low_density_x <- list(matrix(10), matrix(11))
+omega_params <- list(
+	M = list(matrix(0)),
+	U = list(matrix(1)),
+	V = list(matrix(1)),
+	Zg = c(2, 0)
+)
+pi_max <- 0.1
+k <- 1e-27
+omega <- compute_omega_star(
+	low_density_x, omega_params, g = 1, n = 2,
+	k = k, Z0 = 0, pi_max = pi_max
+)
+stopifnot(omega > pi_max)
+omega_params$pi <- 1 - omega
+components <- precompute_components(omega_params, g = 1, r = 1, p = 1)
+z <- e_step_fast(
+	low_density_x, components, g = 1, n = 2,
+	k = k, pi0 = omega, pi = omega_params$pi
+)$z
+stopifnot(abs(mean(z[, 2]) - pi_max) < 1e-6)
 
 refined <- golden_section_search(
 	lower = 1,
