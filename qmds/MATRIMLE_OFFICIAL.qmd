@@ -206,7 +206,7 @@ The noise constraint therefore prevents the optimization from explaining an arbi
 
 Combining the mixture-weight, eigenratio, and noise constraints gives the finite-sample parameter space
 $$
-\Theta_n := \left\{ \theta: \pi_g\geq0 \ \forall \ g\geq 1, \pi_0 + \sum_{g=1}^G\pi_g =1; \ \frac{1}{n} \sum_{i=1}^nz_0(x_i,\theta) \leq\pi_{max}; \ \frac{\lambda_{\text{max}(\theta)}}{\lambda_{\text{min}(\theta)}} \leq \gamma  \right\}
+\Theta_n := \left\{ \theta: \pi_g\geq0 \ \forall \ g=0,\dots,G, \ \sum_{g=0}^G\pi_g =1; \ \frac{1}{n} \sum_{i=1}^nz_{i0}(\theta) \leq\pi_{\max}; \ \frac{\lambda_{\max}(\theta)}{\lambda_{\min}(\theta)} \leq \gamma  \right\}
 $$
 
 The constrained RIMLE estimator is therefore
@@ -390,10 +390,11 @@ The matrix-variate extension retains the general EM framework of RIMLE, but the 
 
 We consequently use an Expectation/Conditional Maximization (ECM) algorithm [@dempster1977maximum; @meng1993maximum]. The ECM algorithm replaces the single M-step of EM with a sequence of conditional maximization (CM) steps. Each CM step maximizes the expected complete-data pseudo-log-likelihood over a subset of the parameters while holding the remaining parameters fixed. This avoids the need to solve the full constrained optimization problem simultaneously.
 
-At iteration s, the E-step calculates the pseudo-posterior probabilities
+At iteration $s$, the E-step calculates the pseudo-posterior probabilities $z_{ig}^{(s)}$. Their sums
 $$
-\sum_{i=1}^nz_{ig}^{(s)}, \quad g = 0,\dots,G.
+N_g^{(s)}=\sum_{i=1}^nz_{ig}^{(s)}, \quad g = 0,\dots,G,
 $$
+are the effective component sizes used in the subsequent maximization steps.
 
 Then we define our Q-function as
 $$
@@ -402,7 +403,7 @@ $$
 where
 $$
 \begin{aligned}
-&Q_1(\theta_1,\theta^{(s)}) = \sum_{i=1}^n\sum_{g=1}^Gz_{ig}^{(s)}\log\phi_{r\times c}(\mathbf{X};\mathbf{M}_g,\mathbf{U}_g,\mathbf{V}_g) \\ 
+&Q_1(\theta_1,\theta^{(s)}) = \sum_{i=1}^n\sum_{g=1}^Gz_{ig}^{(s)}\log\phi_{r\times c}(\mathbf{X}_i;\mathbf{M}_g,\mathbf{U}_g,\mathbf{V}_g) \\
 &Q_2(\theta_2,\theta^{(s)}) = \sum_{g=0}^G\sum_{i=1}^nz_{ig}^{(s)}\log\pi_g
 \end{aligned}
 $$
@@ -414,7 +415,7 @@ The E-step updates the pseudo-posterior memberships, CM1 updates the Gaussian co
 
 Given our current parameter estimates
 $$
-\theta^{(s)} = \{ \pi_g, \mathbf{M}_g, \mathbf{U}_g, \mathbf{V}_g\}
+\theta^{(s)} = \left\{\pi_g^{(s)}:g=0,\dots,G;\ \mathbf{M}_g^{(s)},\mathbf{U}_g^{(s)},\mathbf{V}_g^{(s)}:g=1,\dots,G\right\}
 $$
 
 the E-step calculates the pseudo-posterior probability that observation $\mathbf{X}_i$ belongs to each component.
@@ -429,7 +430,7 @@ z_{ig}^{(s)}=
 $$
 satisfying
 $$
-\sum_{g=0}^Gz_{ig} = 1.
+\sum_{g=0}^Gz_{ig}^{(s)} = 1.
 $$
 
 ## CM1 Gaussian Parameter Estimates
@@ -541,14 +542,14 @@ Q_2 = \sum_{g=0}^G\sum_{i=1}^nz_{ig}^{(s)}\log \pi_g
 $$
 subject to the the constraint
 $$
-\frac{1}{n}\sum_{i=1}^n z_{i0} \leq \pi_{max}.
+\frac{1}{n}\sum_{i=1}^n z_{i0} \leq \pi_{\max}.
 $$
 
 Thus, we find the unconstrained mixture weights $\tilde\pi_g = \frac{\sum_{i=1}^nz_{ig}^{(s)}}{n}$ then we calculate
 $$
 z_{i0}(\mathbf{X}_i; \theta_1^{(s+1)},\tilde\theta_2)
 $$
-and if $\sum_{i=1}^n z_{i0} \leq n\pi_{max}$ then we keep. Otherwise we must modify the mixture proportions. The solution can be parameterized by letting $\pi_0 = \omega$ with the remaining mass equal to $1-\omega$. Relative proportions among Gaussian components remain.
+and if $\sum_{i=1}^n z_{i0} \leq n\pi_{\max}$ then we keep. Otherwise we must modify the mixture proportions. The solution can be parameterized by letting $\pi_0 = \omega$ with the remaining mass equal to $1-\omega$. Relative proportions among Gaussian components remain.
 Thus,
 $$
 \pi_g=\frac{1-\omega}{n-\sum_{i=1}^nz_{i0}^{(s)}}\sum_{i=1}^nz_{ig}^{(s)}, \qquad g = 1,\dots,G.
@@ -569,7 +570,7 @@ $$
 \end{aligned}
 $$
 
-We are looking for an $\omega_*$ that satisfies $\sum_{i=1}^nZ_{i0}(\omega_*) = n\pi_{max}$. We solve
+We are looking for an $\omega_*$ that satisfies $\sum_{i=1}^nz_{i0}(\omega_*) = n\pi_{\max}$. We solve
 $$
 \sum_{i=1}^n\frac{\omega_*k}{\omega_*k+\frac{1-\omega_*}{n-\sum_{i=1}^nz_{i0}^{(s)}}\sum_{g=1}^G\sum_{i=1}^nz_{ig}^{(s)}\phi_{r\times c}(\mathbf{X}_i;\mathbf{M}_g^{(s+1)},\mathbf{U}_g^{(s+1)},\mathbf{V}_g^{(s+1)})} = n\pi_{\text{max}}
 $$
